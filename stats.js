@@ -1,14 +1,38 @@
 /**
  * stats.js - In-Game Screeps Telemetry Collector
  * 
- * Strategy:
- * - Fast Frame (every 4 ticks): Sends volatile metrics (CPU, bucket, room energy, creep counts).
- * - Full Frame (every 20 ticks): Sends structural metrics and body configurations.
- * - Terrain Caching: Static room terrain (2,500 chars) is sent ONLY ONCE per room. 
- *   After initial sync, Memory.syncedTerrain[roomName] marks it synced, omitting static terrain 
- *   from subsequent 20-tick full syncs to eliminate CPU and network overhead.
- * - Transport: Base64 stringification & chunking (_OT_B64_CHUNK_) to prevent Screeps console log truncation.
+ * Fixes:
+ * - Uses pure JS base64Encode() so it executes natively in Screeps isolated VM
+ *   without throwing `ReferenceError: Buffer is not defined`.
+ * - Terrain Caching: Static room terrain is sent ONLY ONCE per room.
+ * - Transport: Base64 chunking (_OT_B64_CHUNK_) to fit within Screeps console limits.
  */
+
+function base64Encode(str) {
+    const b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+    const utf8Str = unescape(encodeURIComponent(str));
+    let output = '';
+    let i = 0;
+    while (i < utf8Str.length) {
+        const chr1 = utf8Str.charCodeAt(i++);
+        const chr2 = utf8Str.charCodeAt(i++);
+        const chr3 = utf8Str.charCodeAt(i++);
+
+        const enc1 = chr1 >> 2;
+        const enc2 = ((chr1 & 3) << 4) | (chr2 >> 4);
+        let enc3 = ((chr2 & 15) << 2) | (chr3 >> 6);
+        let enc4 = chr3 & 63;
+
+        if (isNaN(chr2)) {
+            enc3 = enc4 = 64;
+        } else if (isNaN(chr3)) {
+            enc4 = 64;
+        }
+
+        output += b64.charAt(enc1) + b64.charAt(enc2) + b64.charAt(enc3) + b64.charAt(enc4);
+    }
+    return output;
+}
 
 class StatsCollector {
     constructor() {
@@ -17,10 +41,6 @@ class StatsCollector {
         }
     }
 
-    /**
-     * Resets terrain sync state for a given room (or all rooms) if a resync is ever required.
-     * Can be invoked via console: Memory.syncedTerrain = {}
-     */
     resetTerrainCache(roomName = null) {
         if (roomName) {
             delete Memory.syncedTerrain[roomName];
@@ -29,12 +49,9 @@ class StatsCollector {
         }
     }
 
-    /**
-     * Encodes and outputs a payload over console chunking.
-     */
     sendPayload(payload) {
         const jsonStr = JSON.stringify(payload);
-        const b64Str = Buffer.from(jsonStr).toString('base64');
+        const b64Str = base64Encode(jsonStr);
         const chunkSize = 900;
 
         if (b64Str.length <= chunkSize) {
@@ -49,9 +66,6 @@ class StatsCollector {
         }
     }
 
-    /**
-     * Main telemetry tick handler called from main.js.
-     */
     run() {
         const isFastFrame = (Game.time % 4 === 0);
         const isFullFrame = (Game.time % 20 === 0);
@@ -89,20 +103,18 @@ class StatsCollector {
             };
 
             if (isFullFrame) {
-                // Include static room terrain ONLY if not yet synced to the dashboard server
                 if (!Memory.syncedTerrain[roomName]) {
                     const rawTerrain = room.getTerrain();
                     let terrainStr = '';
                     for (let y = 0; y < 50; y++) {
                         for (let x = 0; x < 50; x++) {
-                            terrainStr += rawTerrain.get(x, y); // 0: plain, 1: wall, 2: swamp
+                            terrainStr += rawTerrain.get(x, y);
                         }
                     }
                     roomData.terrain = terrainStr;
                     Memory.syncedTerrain[roomName] = Game.time;
                 }
 
-                // Creep body array summary per room
                 roomData.creeps = room.find(FIND_MY_CREEPS).map(creep => ({
                     id: creep.id,
                     name: creep.name,
@@ -113,7 +125,6 @@ class StatsCollector {
                     pos: { x: creep.pos.x, y: creep.pos.y }
                 }));
             } else {
-                // Lightweight fast-frame creep count
                 roomData.creepCount = room.find(FIND_MY_CREEPS).length;
             }
 
