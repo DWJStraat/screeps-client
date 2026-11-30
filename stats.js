@@ -1,138 +1,138 @@
-/**
- * stats.js - In-Game Screeps Telemetry Collector
- * 
- * Strategy:
- * - Uses pure JS base64Encode() to prevent VM ReferenceErrors.
- * - Fast Frame (Game.time % 4 === 0): Collects CPU, bucket, energy, and creep metrics.
- * - Full Frame (Game.time % 20 === 0): Collects full creep body structures and room terrain.
- * - Terrain Caching: Emits room terrain ONLY ONCE per room into Memory.syncedTerrain.
- */
+const topologyCollector = require('stats.topology');
+const queueBuilder = require('stats.spawnerQueue');
+const transferTracker = require('stats.transfers');
 
-function base64Encode(str) {
-    const b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
-    const utf8Str = unescape(encodeURIComponent(str));
-    let output = '';
-    let i = 0;
-    while (i < utf8Str.length) {
-        const chr1 = utf8Str.charCodeAt(i++);
-        const chr2 = utf8Str.charCodeAt(i++);
-        const chr3 = utf8Str.charCodeAt(i++);
+const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-        const enc1 = chr1 >> 2;
-        const enc2 = ((chr1 & 3) << 4) | (chr2 >> 4);
-        let enc3 = ((chr2 & 15) << 2) | (chr3 >> 6);
-        let enc4 = chr3 & 63;
+function toBase64(str) {
+    const bytes = unescape(encodeURIComponent(str));
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+        const b1 = bytes.charCodeAt(i);
+        const b2 = i + 1 < bytes.length ? bytes.charCodeAt(i + 1) : 0;
+        const b3 = i + 2 < bytes.length ? bytes.charCodeAt(i + 2) : 0;
 
-        if (isNaN(chr2)) {
-            enc3 = enc4 = 64;
-        } else if (isNaN(chr3)) {
-            enc4 = 64;
-        }
-
-        output += b64.charAt(enc1) + b64.charAt(enc2) + b64.charAt(enc3) + b64.charAt(enc4);
+        const trip = (b1 << 16) | (b2 << 8) | b3;
+        out += B64_CHARS.charAt((trip >> 18) & 0x3f);
+        out += B64_CHARS.charAt((trip >> 12) & 0x3f);
+        out += i + 1 < bytes.length ? B64_CHARS.charAt((trip >> 6) & 0x3f) : '=';
+        out += i + 2 < bytes.length ? B64_CHARS.charAt(trip & 0x3f) : '=';
     }
-    return output;
+    return out;
 }
 
-class StatsCollector {
-    constructor() {
-        if (!Memory.syncedTerrain) {
-            Memory.syncedTerrain = {};
+function buildTerrainString(room) {
+    const terrain = room.getTerrain();
+    const chars = new Array(2500);
+    for (let y = 0; y < 50; y++) {
+        for (let x = 0; x < 50; x++) {
+            chars[y * 50 + x] = terrain.get(x, y);
         }
     }
+    return chars.join('');
+}
 
-    resetTerrainCache(roomName = null) {
-        if (roomName) {
-            delete Memory.syncedTerrain[roomName];
-        } else {
-            Memory.syncedTerrain = {};
-        }
-    }
-
-    sendPayload(payload) {
-        const jsonStr = JSON.stringify(payload);
-        const b64Str = base64Encode(jsonStr);
-        const chunkSize = 900;
-
-        if (b64Str.length <= chunkSize) {
-            console.log(`_OT_B64_CHUNK_:${Game.time}:0:1:${b64Str}`);
-            return;
-        }
-
-        const totalChunks = Math.ceil(b64Str.length / chunkSize);
-        for (let i = 0; i < totalChunks; i++) {
-            const slice = b64Str.slice(i * chunkSize, (i + 1) * chunkSize);
-            console.log(`_OT_B64_CHUNK_:${Game.time}:${i}:${totalChunks}:${slice}`);
-        }
-    }
-
+const Stats = {
     run() {
-        const isFastFrame = (Game.time % 4 === 0);
-        const isFullFrame = (Game.time % 20 === 0);
-
-        if (!isFastFrame && !isFullFrame) {
+        if (Game.time % 4 !== 0) {
             return;
         }
 
-        const payload = {
-            tick: Game.time,
-            type: isFullFrame ? 'full' : 'fast',
-            system: {
-                cpuUsed: Game.cpu.getUsed(),
-                cpuLimit: Game.cpu.limit,
-                bucket: Game.cpu.bucket,
-                gcl: Game.gcl.level,
-                gclProgress: Game.gcl.progress,
-                gclProgressTotal: Game.gcl.progressTotal
-            },
-            rooms: {}
-        };
+        const isFullSync = Game.time % 20 === 0;
+
+        if (!Memory.flows) {
+            Memory.flows = {
+                mining: true,
+                carriers: true,
+                upgrading: true,
+                building: true,
+                towers: true
+            };
+        }
+
+        const roomStats = {};
 
         for (const roomName in Game.rooms) {
             const room = Game.rooms[roomName];
             if (!room.controller || !room.controller.my) continue;
 
-            const roomData = {
-                energyAvailable: room.energyAvailable,
-                energyCapacityAvailable: room.energyCapacityAvailable,
-                controllerLevel: room.controller.level,
-                controllerProgress: room.controller.progress,
-                controllerProgressTotal: room.controller.progressTotal,
-                storageEnergy: room.storage ? room.storage.store[RESOURCE_ENERGY] : 0,
-                terminalEnergy: room.terminal ? room.terminal.store[RESOURCE_ENERGY] : 0
-            };
+            const { myCreeps, siteCount, summary } = topologyCollector.collect(room);
+            const queues = queueBuilder.buildQueues(room, myCreeps, summary.topology.sources.length, siteCount);
+            const liveTransfers = transferTracker.aggregate(roomName, myCreeps, siteCount);
 
-            if (isFullFrame) {
-                if (!Memory.syncedTerrain[roomName]) {
-                    const rawTerrain = room.getTerrain();
-                    let terrainStr = '';
-                    for (let y = 0; y < 50; y++) {
-                        for (let x = 0; x < 50; x++) {
-                            terrainStr += rawTerrain.get(x, y);
-                        }
-                    }
-                    roomData.terrain = terrainStr;
-                    Memory.syncedTerrain[roomName] = Game.time;
+            if (!isFullSync && summary.topology && Array.isArray(summary.topology.creeps)) {
+                for (const c of summary.topology.creeps) {
+                    delete c.bodyParts;
                 }
-
-                roomData.creeps = room.find(FIND_MY_CREEPS).map(creep => ({
-                    id: creep.id,
-                    name: creep.name,
-                    role: creep.memory.role || 'unassigned',
-                    hits: creep.hits,
-                    hitsMax: creep.hitsMax,
-                    ticksToLive: creep.ticksToLive,
-                    pos: { x: creep.pos.x, y: creep.pos.y }
-                }));
-            } else {
-                roomData.creepCount = room.find(FIND_MY_CREEPS).length;
             }
 
-            payload.rooms[roomName] = roomData;
+            const maxDowngrade = CONTROLLER_DOWNGRADE[room.controller.level] || 20000;
+            const downgradeRisk = Boolean(
+                room.controller.level > 0 &&
+                room.controller.ticksToDowngrade < maxDowngrade * 0.5
+            );
+
+            const roomEntry = Object.assign({}, summary, {
+                downgradeRisk,
+                manualSpawnQueue: queues.manualSpawnQueue,
+                autoSpawnQueue: queues.autoSpawnQueue,
+                liveTransfers
+            });
+
+            if (isFullSync) {
+                roomEntry.goalPopulace = (Memory.goalPopulace && Memory.goalPopulace[roomName]) || {};
+                roomEntry.terrain = buildTerrainString(room);
+            }
+
+            roomStats[roomName] = roomEntry;
         }
 
-        this.sendPayload(payload);
-    }
-}
+        const payload = {
+            tick: Game.time,
+            fullSync: isFullSync,
+            gcl: Game.gcl.level,
+            gclProgress: Game.gcl.progress,
+            gclProgressTotal: Game.gcl.progressTotal,
+            cpuUsed: Number(Game.cpu.getUsed().toFixed(2)),
+            cpuLimit: Game.cpu.limit,
+            cpuBucket: Game.cpu.bucket,
+            flows: Memory.flows,
+            reserveEnergy: Memory.reserveEnergy !== false,
+            conquerRoom: Memory.conquerRoom || '',
+            attackRoom: Memory.attackRoom || '',
+            drainRoom: Memory.drainRoom || '',
+            stealRoom: Memory.stealRoom || '',
+            scoutQueue: Array.isArray(Memory.scoutQueue) ? Memory.scoutQueue : new Array(0),
+            rooms: roomStats,
+            totalStolenEnergy: Memory.totalStolenEnergy || 0,
+            remoteMines: Memory.remoteMines || {},
+            serverLogistics: Memory.serverLogistics || {},
+            creepReassignments: Memory.creepReassignments || {}
+        };
 
-module.exports = new StatsCollector();
+        if (isFullSync) {
+            payload.opsPriorities = Memory.opsPriorities || {
+                attackerTargetMode: 'creeps_first',
+                autoExpand: true,
+                defensePosture: 'standard',
+                economyFocus: 'balanced'
+            };
+            payload.roleEnergyCaps = Memory.roleEnergyCaps || {};
+            payload.goalPopulace = Memory.goalPopulace || {};
+            payload.roomIntel = Memory.roomIntel || {};
+        }
+
+        transferTracker.reset();
+
+        const b64 = toBase64(JSON.stringify(payload));
+        const CHUNK_SIZE = 900;
+        const totalParts = Math.ceil(b64.length / CHUNK_SIZE);
+
+        for (let i = 0; i < totalParts; i++) {
+            const slice = b64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+            console.log(`__OT_B64_CHUNK__:${Game.time}:${i}:${totalParts}:${slice}`);
+        }
+    }
+};
+
+module.exports = Stats;
