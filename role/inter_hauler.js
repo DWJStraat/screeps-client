@@ -1,0 +1,136 @@
+const relay = require('action.relay');
+const roomCache = require('room.cache');
+
+const roleInterHauler = {
+    run: function(creep) {
+        if (!creep.memory.homeRoom) {
+            creep.memory.homeRoom = creep.room.name;
+        }
+
+        const homeRoom = creep.memory.homeRoom;
+        const targetRoom = creep.memory.targetRoom;
+
+        // If no longer assigned a route, convert into a regular local carrier in current room
+        if (!targetRoom) {
+            creep.memory.role = 'carrier';
+            creep.memory.homeRoom = creep.room.name;
+            return;
+        }
+
+        const carried = creep.store[RESOURCE_ENERGY] || 0;
+        const freeCap = creep.store.getFreeCapacity(RESOURCE_ENERGY);
+
+        if (creep.memory.delivering && carried === 0) {
+            creep.memory.delivering = false;
+        }
+        if (!creep.memory.delivering && freeCap === 0) {
+            creep.memory.delivering = true;
+        }
+
+        // ============================================================
+        // PHASE 1: DELIVER ENERGY TO RECIPIENT COLONY
+        // ============================================================
+        if (creep.memory.delivering) {
+            if (creep.room.name !== targetRoom) {
+                creep.moveTo(new RoomPosition(25, 25, targetRoom), {
+                    range: 20,
+                    visualizePathStyle: { stroke: '#00e676' },
+                    reusePath: 8
+                });
+                return;
+            }
+
+            if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) {
+                creep.moveTo(25, 25, { reusePath: 2, maxRooms: 1 });
+                return;
+            }
+
+            const room = creep.room;
+            const myStructures = roomCache.get(room, FIND_MY_STRUCTURES);
+
+            // 1. Prioritize Storage if built and has space
+            let dropoff = (room.storage && room.storage.store.getFreeCapacity(RESOURCE_ENERGY) > 0)
+                ? room.storage
+                : null;
+
+            // 2. Otherwise fill Spawns, Extensions, or Towers
+            if (!dropoff) {
+                const primary = myStructures.filter(
+                    (s) =>
+                        (s.structureType === STRUCTURE_SPAWN ||
+                         s.structureType === STRUCTURE_EXTENSION ||
+                         s.structureType === STRUCTURE_TOWER) &&
+                        s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                );
+                if (primary.length > 0) {
+                    dropoff = creep.pos.findClosestByRange(primary) || primary[0];
+                }
+            }
+
+            // 3. Otherwise fill any Container or hand off directly to Pioneer Harvesters/Builders
+            if (!dropoff) {
+                const containers = roomCache.get(room, FIND_STRUCTURES).filter(
+                    (s) => s.structureType === STRUCTURE_CONTAINER && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                );
+                if (containers.length > 0) {
+                    dropoff = creep.pos.findClosestByRange(containers) || containers[0];
+                }
+            }
+
+            if (!dropoff) {
+                const workers = roomCache.get(room, FIND_MY_CREEPS).filter(
+                    (c) =>
+                        (c.memory.role === 'harvester' || c.memory.role === 'builder' || c.memory.role === 'upgrader') &&
+                        c.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                );
+                if (workers.length > 0) {
+                    dropoff = creep.pos.findClosestByRange(workers) || workers[0];
+                }
+            }
+
+            if (dropoff) {
+                const res = relay.transferWithTrace(creep, dropoff, '#00e676');
+                if (res === ERR_NOT_IN_RANGE) {
+                    creep.moveTo(dropoff, {
+                        visualizePathStyle: { stroke: '#00e676' },
+                        reusePath: 6,
+                        ignoreCreeps: true,
+                        maxRooms: 1
+                    });
+                }
+            }
+            return;
+        }
+
+        // ============================================================
+        // PHASE 2: RETURN TO DONOR COLONY & LOAD FROM STORAGE
+        // ============================================================
+        if (creep.room.name !== homeRoom) {
+            creep.moveTo(new RoomPosition(25, 25, homeRoom), {
+                range: 20,
+                visualizePathStyle: { stroke: '#00e5ff' },
+                reusePath: 8
+            });
+            return;
+        }
+
+        if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) {
+            creep.moveTo(25, 25, { reusePath: 2, maxRooms: 1 });
+            return;
+        }
+
+        const home = creep.room;
+        if (home.storage && (home.storage.store[RESOURCE_ENERGY] || 0) > 5000) {
+            if (creep.withdraw(home.storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                creep.moveTo(home.storage, {
+                    visualizePathStyle: { stroke: '#00e5ff' },
+                    reusePath: 6,
+                    ignoreCreeps: true,
+                    maxRooms: 1
+                });
+            }
+        }
+    }
+};
+
+module.exports = roleInterHauler;

@@ -194,6 +194,42 @@ const spawner = {
                 return;
             }
         }
+                // 7. Server-Scheduled Inter-Room Energy Haulers & Defense Reinforcements
+        const serverLogistics = Memory.serverLogistics && Memory.serverLogistics[room.name];
+        if (serverLogistics) {
+            const haulRoutes = serverLogistics.haulRoutes || [];
+            for (const route of haulRoutes) {
+                let activeHaulers = 0;
+                for (const name in Game.creeps) {
+                    const c = Game.creeps[name];
+                    if (c.memory.role === 'inter_hauler' && c.memory.targetRoom === route.targetRoom && isHealthyCreep(c)) {
+                        activeHaulers += 1;
+                    }
+                }
+                const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy);
+                if (activeHaulers < route.count && energy >= haulerCap) {
+                    creepbuilder.run('inter_hauler', energy, spawn, { targetRoom: route.targetRoom, homeRoom: room.name });
+                    return;
+                }
+            }
+
+            const defenseDispatches = serverLogistics.defenseDispatches || [];
+            for (const def of defenseDispatches) {
+                let activeReinforcements = 0;
+                for (const name in Game.creeps) {
+                    const c = Game.creeps[name];
+                    if (c.memory.role === 'guard' && c.memory.targetRoom === def.targetRoom && isHealthyCreep(c)) {
+                        activeReinforcements += 1;
+                    }
+                }
+                const guardCap = getEffectiveEnergyTarget('guard', Math.min(max_energy, 750), max_energy);
+                if (activeReinforcements < def.count && energy >= guardCap) {
+                    creepbuilder.run('guard', energy, spawn, { targetRoom: def.targetRoom, homeRoom: room.name });
+                    return;
+                }
+            }
+        }
+
     }
 };
 
