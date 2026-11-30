@@ -5,6 +5,14 @@ const roleGuard = {
     run: function(creep) {
         const room = creep.room;
         const hostiles = room.find(FIND_HOSTILE_CREEPS);
+        const assignedRoom = creep.memory.targetRoom || creep.memory.homeRoom;
+if (assignedRoom && creep.room.name !== assignedRoom) {
+    creep.moveTo(new RoomPosition(25, 25, assignedRoom), { range: 20, reusePath: 8 });
+    return;
+}
+if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
+    delete creep.memory.targetRoom;
+}
 
         // Self-heal if damaged
         if (creep.hits < creep.hitsMax && creep.getActiveBodyparts(HEAL) > 0) {

@@ -105,6 +105,17 @@ module.exports.loop = function() {
     for (const creepName in Game.creeps) {
         const creep = Game.creeps[creepName];
         if (creep.spawning) continue;
+        
+        if (Memory.creepReassignments && Memory.creepReassignments[creepName]) {
+            const destRoom = Memory.creepReassignments[creepName];
+            creep.memory.targetRoom = destRoom;
+            creep.memory.homeRoom = destRoom;
+            delete creep.memory.deliveryTargetId;
+            delete creep.memory.pickupTargetId;
+            delete creep.memory.buildTargetId;
+            delete Memory.creepReassignments[creepName];
+        }
+
 
         const handler = ROLE_MAP[creep.memory.role];
         if (handler) {
