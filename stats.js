@@ -1,0 +1,101 @@
+const topologyCollector = require('stats.topology');
+const queueBuilder = require('stats.spawnerQueue');
+const transferTracker = require('stats.transfers');
+
+const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function toBase64(str) {
+    const bytes = unescape(encodeURIComponent(str));
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+        const b1 = bytes.charCodeAt(i);
+        const b2 = i + 1 < bytes.length ? bytes.charCodeAt(i + 1) : 0;
+        const b3 = i + 2 < bytes.length ? bytes.charCodeAt(i + 2) : 0;
+
+        const trip = (b1 << 16) | (b2 << 8) | b3;
+        out += B64_CHARS.charAt((trip >> 18) & 0x3f);
+        out += B64_CHARS.charAt((trip >> 12) & 0x3f);
+        out += i + 1 < bytes.length ? B64_CHARS.charAt((trip >> 6) & 0x3f) : '=';
+        out += i + 2 < bytes.length ? B64_CHARS.charAt(trip & 0x3f) : '=';
+    }
+    return out;
+}
+
+const Stats = {
+    run() {
+        if (!Memory.stats) {
+            Memory.stats = {};
+        }
+        if (!Memory.flows) {
+            Memory.flows = {
+                mining: true,
+                carriers: true,
+                upgrading: true,
+                building: true,
+                towers: true
+            };
+        }
+
+        const roomStats = {};
+
+        for (const roomName in Game.rooms) {
+            const room = Game.rooms[roomName];
+            if (!room.controller || !room.controller.my) continue;
+
+            const { myCreeps, siteCount, summary } = topologyCollector.collect(room);
+            const queues = queueBuilder.buildQueues(room, myCreeps, summary.topology.sources.length, siteCount);
+            const liveTransfers = transferTracker.aggregate(roomName, myCreeps, siteCount);
+
+            const maxDowngrade = CONTROLLER_DOWNGRADE[room.controller.level] || 20000;
+            const downgradeRisk = Boolean(
+                room.controller.level > 0 &&
+                room.controller.ticksToDowngrade < maxDowngrade * 0.5
+            );
+
+            roomStats[roomName] = Object.assign({}, summary, {
+                downgradeRisk,
+                manualSpawnQueue: queues.manualSpawnQueue,
+                autoSpawnQueue: queues.autoSpawnQueue,
+                liveTransfers
+            });
+        }
+
+        const payload = {
+            tick: Game.time,
+            gcl: Game.gcl.level,
+            gclProgress: Game.gcl.progress,
+            gclProgressTotal: Game.gcl.progressTotal,
+            cpuUsed: Number(Game.cpu.getUsed().toFixed(2)),
+            cpuLimit: Game.cpu.limit,
+            cpuBucket: Game.cpu.bucket,
+            flows: Memory.flows,
+            reserveEnergy: Memory.reserveEnergy !== false,
+            conquerRoom: Memory.conquerRoom || '',
+            attackRoom: Memory.attackRoom || '',
+            drainRoom: Memory.drainRoom || '',
+            stealRoom: Memory.stealRoom || '',
+            opsPriorities: Memory.opsPriorities || {
+                attackerTargetMode: 'creeps_first',
+                autoExpand: true,
+                defensePosture: 'standard',
+                economyFocus: 'balanced'
+            },
+            roleEnergyCaps: Memory.roleEnergyCaps || {},
+            scoutQueue: Array.isArray(Memory.scoutQueue) ? Memory.scoutQueue : new Array(0),
+            roomIntel: Memory.roomIntel || {},
+            rooms: roomStats,
+            totalStolenEnergy: Memory.totalStolenEnergy || 0,
+            remoteMines: Memory.remoteMines || {},
+            serverDirectives: Memory.serverDirectives || {}
+        };
+
+        Memory.stats = payload;
+        transferTracker.reset();
+
+        if (Game.time % 2 === 0) {
+            console.log('__OT_B64__:' + toBase64(JSON.stringify(payload)));
+        }
+    }
+};
+
+module.exports = Stats;
