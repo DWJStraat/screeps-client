@@ -1,140 +1,134 @@
-const roomCache = require('room.cache');
-const miningManager = require('room.miningManager');
-const source_find = require('source_find');
-const towerController = require('structure.tower');
-const defenseBlueprint = require('room.defenseBlueprint');
-const roomExpansion = require('room.expansion');
-const roadPruner = require('room.roadPruner');
-const traffic = require('room.traffic');
-const spawner = require('spawner');
-const creepcount = require('creepcount');
-const stats = require('stats');
+/**
+ * main.js - Screeps Client Main Loop
+ * 
+ * Strategy:
+ * - Explicit Telemetry Import: Requires './stats.js' directly to prevent directory module collision with ./stats/.
+ * - Memory Cleanup: Clears deceased creep memory every 20 ticks.
+ * - Staggered Planners: Uses room-name hash offsets to prevent periodic planners from triggering on the exact same tick.
+ * - Telemetry & Profiling: Invokes stats.run() at tick end and offers optional CPU profiling via Memory.profileCpu.
+ */
 
-// Creep Role Controllers
-const roleHarvester = require('role.harvester');
-const roleUpgrader = require('role.upgrader');
-const roleBuilder = require('role.builder');
-const roleStaticMiner = require('role.static_miner');
-const roleCarrier = require('role.carrier');
-const roleRemoteMiner = require('role.remote_miner');
-const roleRemoteCarrier = require('role.remote_carrier');
-const roleReserver = require('role.reserver');
-const roleConquer = require('role.conquer');
-const roleGuard = require('role.guard');
-const roleTank = require('role.tank');
-const roleAttacker = require('role.attacker');
-const roleHunter = require('role.hunter');
-const roleThief = require('role.thief');
-const roleScout = require('role.scout');
+// Import telemetry collector explicitly with .js extension to avoid directory resolution collision with ./stats/
+const stats = require('./stats.js');
 
-const ROLE_MAP = {
-    harvester: roleHarvester,
-    upgrader: roleUpgrader,
-    builder: roleBuilder,
-    static_miner: roleStaticMiner,
-    carrier: roleCarrier,
-    remote_miner: roleRemoteMiner,
-    remote_carrier: roleRemoteCarrier,
-    reserver: roleReserver,
-    conquer: roleConquer,
-    guard: roleGuard,
-    tank: roleTank,
-    attacker: roleAttacker,
-    hunter: roleHunter,
-    thief: roleThief,
-    scout: roleScout
+// Import modular game managers
+const spawner = require('./spawner');
+const roadManager = require('./road_manager');
+const buildExecutor = require('./room/buildExecutor');
+const trafficManager = require('./room/traffic');
+
+// Creep role dictionary mapping
+const roles = {
+    harvester: require('./role/harvester'),
+    upgrader: require('./role/upgrader'),
+    builder: require('./role/builder'),
+    hauler: require('./role/hauler'),
+    repairer: require('./role/repairer'),
+    scavenger: require('./scavenge/scavenger')
 };
 
-module.exports.loop = function() {
-    // 0. Reset per-tick RoomCache so all rooms & roles share cached room.find() results
-    roomCache.reset();
-
-    const profiling = Boolean(Memory.profileCpu);
-    const cpuMarks = {};
-    const mark = (label, startCpu) => {
-        if (profiling) {
-            cpuMarks[label] = Number((Game.cpu.getUsed() - startCpu).toFixed(2));
+/**
+ * Garbage collect memory entries for creeps that have died.
+ */
+function cleanupMemory() {
+    for (const name in Memory.creeps) {
+        if (!Game.creeps[name]) {
+            delete Memory.creeps[name];
+            console.log(`[Memory Cleanup] Cleared memory for deceased creep: ${name}`);
         }
-    };
+    }
+}
 
-    // 1. Garbage-collect dead creep memory every 20 ticks
-    if (Game.time % 20 === 0) {
-        for (const name in Memory.creeps) {
-            if (!Game.creeps[name]) {
-                delete Memory.creeps[name];
+/**
+ * Execute role logic for all active creeps and handle room traffic anti-deadlocks.
+ */
+function runCreeps() {
+    for (const name in Game.creeps) {
+        const creep = Game.creeps[name];
+        if (creep.spawning) continue;
+
+        const roleName = creep.memory.role;
+        const roleModule = roles[roleName];
+
+        if (roleModule && typeof roleModule.run === 'function') {
+            try {
+                roleModule.run(creep);
+            } catch (err) {
+                console.error(`[Error] Creep ${name} (${roleName}):`, err.stack || err.message);
             }
+        } else if (typeof creep.memory.role === 'undefined') {
+            creep.memory.role = 'harvester';
         }
     }
 
-    // 2. Room-Level Managers (Throttled where possible)
-    let t = Game.cpu.getUsed();
+    // Run corridor traffic deadlock resolution per room
     for (const roomName in Game.rooms) {
         const room = Game.rooms[roomName];
+        if (trafficManager && typeof trafficManager.run === 'function') {
+            trafficManager.run(room);
+        }
+    }
+}
 
-        // Fast per-tick managers
-        miningManager.run(room);
-        towerController.run(room);
+/**
+ * Execute room-level spawner production and staggered maintenance planners.
+ */
+function runRooms() {
+    for (const roomName in Game.rooms) {
+        const room = Game.rooms[roomName];
+        if (!room.controller || !room.controller.my) continue;
 
-        // Staggered heavy planners (once every 25 ticks per room)
-        if ((Game.time + roomName.charCodeAt(1)) % 25 === 0) {
-           if ((Game.time + roomName.charCodeAt(1)) % 15 === 0) {
+        // Run room spawner logic
+        if (spawner && typeof spawner.run === 'function') {
+            spawner.run(room);
+        }
+
+        // Stagger periodic planning routines using a room name hash offset
+        const roomHash = roomName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+
+        // Execute blueprint / construction planner (every 15 ticks offset)
+        if ((Game.time + roomHash) % 15 === 0) {
+            if (buildExecutor && typeof buildExecutor.run === 'function') {
                 buildExecutor.run(room);
             }
         }
-    }
-    mark('rooms', t);
 
-    // 3. Global Expansion & Stale Road Cleanup (every 10 ticks)
-    t = Game.cpu.getUsed();
-    if (Game.time % 10 === 0) {
-        creepcount.run();
-        roomExpansion.run();
-        roadPruner.run();
-    }
-    mark('global', t);
-
-    // 4. Spawner Logic
-    t = Game.cpu.getUsed();
-    for (const spawnName in Game.spawns) {
-        spawner.run(Game.spawns[spawnName]);
-    }
-    mark('spawns', t);
-
-    // 5. Execute Creep Roles
-    t = Game.cpu.getUsed();
-    for (const creepName in Game.creeps) {
-        const creep = Game.creeps[creepName];
-        if (creep.spawning) continue;
-        
-        if (Memory.creepReassignments && Memory.creepReassignments[creepName]) {
-            const destRoom = Memory.creepReassignments[creepName];
-            creep.memory.targetRoom = destRoom;
-            creep.memory.homeRoom = destRoom;
-            delete creep.memory.deliveryTargetId;
-            delete creep.memory.pickupTargetId;
-            delete creep.memory.buildTargetId;
-            delete Memory.creepReassignments[creepName];
-        }
-
-
-        const handler = ROLE_MAP[creep.memory.role];
-        if (handler) {
-            handler.run(creep);
+        // Execute road pruner & manager (every 10 ticks offset)
+        if ((Game.time + roomHash + 3) % 10 === 0) {
+            if (roadManager && typeof roadManager.run === 'function') {
+                roadManager.run(room);
+            }
         }
     }
-    mark('creeps', t);
+}
 
-    // 6. Traffic Resolution (if active in your colony)
-    t = Game.cpu.getUsed();
-    if (traffic && typeof traffic.run === 'function') {
-        for (const roomName in Game.rooms) {
-            traffic.run(Game.rooms[roomName]);
-        }
+/**
+ * Primary Screeps execution loop called on every game tick.
+ */
+module.exports.loop = function () {
+    const startCpu = Game.cpu.getUsed();
+
+    // 1. Memory Garbage Collection (every 20 ticks)
+    if (Game.time % 20 === 0) {
+        cleanupMemory();
     }
-    mark('traffic', t);
 
-    // 7. Dashboard Telemetry Export
-    t = Game.cpu.getUsed();
-    stats.run();
-    mark('stats', t);
+    // 2. Creep Execution & Traffic Resolution
+    runCreeps();
+
+    // 3. Room Management, Spawners, & Staggered Planners
+    runRooms();
+
+    // 4. Telemetry Stream Collection & Terrain Caching Output
+    try {
+        stats.run();
+    } catch (err) {
+        console.error('[Telemetry Error]:', err.stack || err.message);
+    }
+
+    // 5. Optional Single-Tick CPU Profiler
+    if (Memory.profileCpu) {
+        const usedCpu = Game.cpu.getUsed() - startCpu;
+        console.log(`[CPU Profiler] Tick ${Game.time}: Total CPU used: ${usedCpu.toFixed(2)} / ${Game.cpu.limit} (Bucket: ${Game.cpu.bucket})`);
+    }
 };

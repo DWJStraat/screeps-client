@@ -1,11 +1,11 @@
 /**
  * stats.js - In-Game Screeps Telemetry Collector
  * 
- * Fixes:
- * - Uses pure JS base64Encode() so it executes natively in Screeps isolated VM
- *   without throwing `ReferenceError: Buffer is not defined`.
- * - Terrain Caching: Static room terrain is sent ONLY ONCE per room.
- * - Transport: Base64 chunking (_OT_B64_CHUNK_) to fit within Screeps console limits.
+ * Strategy:
+ * - Uses pure JS base64Encode() to prevent VM ReferenceErrors.
+ * - Fast Frame (Game.time % 4 === 0): Collects CPU, bucket, energy, and creep metrics.
+ * - Full Frame (Game.time % 20 === 0): Collects full creep body structures and room terrain.
+ * - Terrain Caching: Emits room terrain ONLY ONCE per room into Memory.syncedTerrain.
  */
 
 function base64Encode(str) {
