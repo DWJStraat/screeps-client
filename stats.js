@@ -108,7 +108,24 @@ const Stats = {
         Memory.stats = payload;
         transferTracker.reset();
 
-        console.log('__OT_B64__:' + toBase64(JSON.stringify(payload)));
+                Memory.stats = payload;
+        transferTracker.reset();
+
+        if (Game.time % 2 === 0) {
+            const b64 = toBase64(JSON.stringify(payload));
+            const CHUNK_SIZE = 900;
+            const totalParts = Math.ceil(b64.length / CHUNK_SIZE);
+
+            if (totalParts <= 1) {
+                console.log('__OT_B64__:' + b64);
+            } else {
+                for (let i = 0; i < totalParts; i++) {
+                    const slice = b64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+                    console.log(`__OT_B64_CHUNK__:${Game.time}:${i}:${totalParts}:${slice}`);
+                }
+            }
+        }
+
     }
 };
 
