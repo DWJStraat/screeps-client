@@ -39,6 +39,7 @@ const Stats = {
         const roomStats = {};
 
         for (const roomName in Game.rooms) {
+            
             const room = Game.rooms[roomName];
             if (!room.controller || !room.controller.my) continue;
 
@@ -52,12 +53,27 @@ const Stats = {
                 room.controller.ticksToDowngrade < maxDowngrade * 0.5
             );
 
+            let terrainStr = null;
+            if (Game.time % 20 === 0) {
+                const terrain = room.getTerrain();
+                const chars = new Array(2500);
+                for (let y = 0; y < 50; y++) {
+                    for (let x = 0; x < 50; x++) {
+                        chars[y * 50 + x] = terrain.get(x, y);
+                    }
+                }
+                terrainStr = chars.join('');
+            }
+
             roomStats[roomName] = Object.assign({}, summary, {
                 downgradeRisk,
+                terrain: terrainStr,
                 manualSpawnQueue: queues.manualSpawnQueue,
                 autoSpawnQueue: queues.autoSpawnQueue,
                 liveTransfers
             });
+
+
         }
 
         const payload = {

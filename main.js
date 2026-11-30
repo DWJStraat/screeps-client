@@ -77,8 +77,9 @@ module.exports.loop = function() {
 
         // Staggered heavy planners (once every 25 ticks per room)
         if ((Game.time + roomName.charCodeAt(1)) % 25 === 0) {
-            source_find.run(room);
-            defenseBlueprint.run(room);
+           if ((Game.time + roomName.charCodeAt(1)) % 15 === 0) {
+                buildExecutor.run(room);
+            }
         }
     }
     mark('rooms', t);
