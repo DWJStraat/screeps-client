@@ -121,10 +121,8 @@ module.exports.loop = function() {
     }
     mark('traffic', t);
 
-    // 7. Dashboard Telemetry Export (every 4 ticks instead of every 2)
+    // 7. Dashboard Telemetry Export
     t = Game.cpu.getUsed();
-    if (Game.time % 4 === 0) {
-        stats.run();
-    }
+    stats.run();
     mark('stats', t);
 };
