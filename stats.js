@@ -106,7 +106,10 @@ const Stats = {
             scoutQueue: Array.isArray(Memory.scoutQueue) ? Memory.scoutQueue : new Array(0),
             rooms: roomStats,
             totalStolenEnergy: Memory.totalStolenEnergy || 0,
-            remoteMines: Memory.remoteMines || {}
+            remoteMines: Memory.remoteMines || {},
+                        serverLogistics: Memory.serverLogistics || {},
+            creepReassignments: Memory.creepReassignments || {},
+
         };
 
         if (isFullSync) {
