@@ -1,6 +1,6 @@
-const path = require('./action.laypath');
-const scavenge = require('./action.scavenge');
-const traffic = require('./room.traffic');
+const path = require('./laypath');
+const scavenge = require('./scavenge');
+const traffic = require('../room.traffic');
 
 const ActionGather = {
     run(creep, makepath = false) {

@@ -1,4 +1,4 @@
-path = require("./action.laypath");
+path = require("./laypath");
 var actionGather = {
     run: function(creep, laypath = false, sources = creep.pos.findClosestByPath(FIND_SOURCES)) {
         creep.harvest(sources);

@@ -1,5 +1,5 @@
-const path = require('./action.laypath');
-const traffic = require('./room.traffic');
+const path = require('./laypath');
+const traffic = require('../room.traffic');
 
 const ActionBuild = {
     run(creep, makepath = false) {

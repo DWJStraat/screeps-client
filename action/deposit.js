@@ -1,6 +1,6 @@
-const path = require('./action.laypath');
-const traffic = require('./room.traffic');
-const relay = require('./action.relay');
+const path = require('./laypath');
+const traffic = require('../room.traffic');
+const relay = require('./relay');
 
 const ActionDeposit = {
     run(creep, makepath = true) {

@@ -1,8 +1,8 @@
-const path = require("./action.laypath");
-const traffic = require("./room.traffic");
-const relay = require("./action.relay");
-const query = require("./scavenge.query");
-const select = require("./scavenge.select");
+const path = require("./laypath");
+const traffic = require("../room.traffic");
+const relay = require("./relay");
+const query = require("../scavenge.query");
+const select = require("../scavenge.select");
 
 const WORK_FLAGS = new Set(['deposit', 'build', 'upgrade', 'guard', 'mine']);
 const SCAVENGER_ROLES = new Set(['carrier', 'harvester']);
