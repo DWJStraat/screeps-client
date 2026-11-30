@@ -127,11 +127,4 @@ module.exports.loop = function() {
         stats.run();
     }
     mark('stats', t);
-
-    // 8. Print single-tick CPU breakdown if Memory.profileCpu = 1 was triggered
-    if (profiling) {
-        cpuMarks.total = Number(Game.cpu.getUsed().toFixed(2));
-        console.log(`[CPU PROFILE t=${Game.time}] ${JSON.stringify(cpuMarks)}`);
-        Memory.profileCpu = 0;
-    }
 };
