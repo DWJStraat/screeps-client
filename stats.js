@@ -92,9 +92,7 @@ const Stats = {
         Memory.stats = payload;
         transferTracker.reset();
 
-        if (Game.time % 2 === 0) {
-            console.log('__OT_B64__:' + toBase64(JSON.stringify(payload)));
-        }
+        console.log('__OT_B64__:' + toBase64(JSON.stringify(payload)));
     }
 };
 
