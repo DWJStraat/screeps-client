@@ -5,6 +5,7 @@ const memory = require('spawn_memory_handler');
 const roomCache = require('room.cache');
 
 const TRAVEL_BUFFER_TICKS = 25;
+const MAX_UNIT_ENERGY_SHARE = 0.8;
 
 function isHealthyCreep(creep) {
     if (creep.spawning || creep.ticksToLive === undefined) {
@@ -14,13 +15,19 @@ function isHealthyCreep(creep) {
     return creep.ticksToLive > (spawnDuration + TRAVEL_BUFFER_TICKS);
 }
 
-function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy) {
+function getMaxUnitBudget(maxEnergy, isEmergency = false) {
+    if (isEmergency) return maxEnergy;
+    return Math.max(200, Math.floor(maxEnergy * MAX_UNIT_ENERGY_SHARE));
+}
+
+function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy, isEmergency = false) {
+    const hardCap = getMaxUnitBudget(maxEnergy, isEmergency);
     const caps = Memory.roleEnergyCaps || {};
     const customCap = Number(caps[role]);
     if (customCap && customCap > 0) {
-        return Math.min(maxEnergy, customCap);
+        return Math.min(hardCap, customCap);
     }
-    return defaultTarget;
+    return Math.min(hardCap, defaultTarget);
 }
 
 const spawner = {
@@ -34,11 +41,15 @@ const spawner = {
             Memory.flows.towers = true;
         }
 
-        // 0. Process manual HMI Preset Spawn Queue first
+        const energy = room.energyAvailable;
+        const max_energy = room.energyCapacityAvailable;
+
+        // 0. Process manual HMI Preset Spawn Queue first (capped at 80% max_energy)
         if (spawn.spawning === null && Array.isArray(Memory.spawnQueue) && Memory.spawnQueue.length > 0) {
             const nextOrder = Memory.spawnQueue.at(0);
             if (!nextOrder.roomName || nextOrder.roomName === room.name) {
-                const budget = Math.min(room.energyAvailable, nextOrder.energy || room.energyAvailable);
+                const maxAllowed = getMaxUnitBudget(max_energy, false);
+                const budget = Math.min(energy, maxAllowed, nextOrder.energy || maxAllowed);
                 if (creepbuilder.run(nextOrder.role, budget, spawn) === OK) {
                     Memory.spawnQueue.shift();
                     return;
@@ -75,7 +86,7 @@ const spawner = {
             }
         }
 
-        // 2. Resolve local room quotas (from serverQuotas or lightweight safe fallback)
+        // 2. Resolve local room quotas
         const serverRoomQuota = Memory.serverQuotas && Memory.serverQuotas[room.name];
         const sources = roomCache.get(room, FIND_SOURCES);
         const cachedSlots = Memory.miningSlots && Memory.miningSlots[room.name];
@@ -90,40 +101,70 @@ const spawner = {
             builder: flows.building !== false && roomCache.get(room, FIND_CONSTRUCTION_SITES).length > 0 ? 1 : 0
         };
 
-        const energy = room.energyAvailable;
-        const max_energy = room.energyCapacityAvailable;
-
         const needStaticMiner =
             localCounts.static_miner < sourceSlots &&
             localCounts.static_miner < rolesQuota.static_miner &&
             currentMinerWorkParts < sources.length * 5;
 
-        // 3. Local Room Priority Dispatch (O(1) comparisons)
+        const isDefenseEmergency = hostiles.length > 0 && localCounts.guard === 0;
+        const isEconomyWipeout = localCounts.harvester === 0 && localCounts.carrier === 0;
+
+        // 3. Local Room Priority Dispatch (O(1) comparisons, 80% max energy cap)
         const localDispatchOrder = [
-            { role: 'guard', need: localCounts.guard < rolesQuota.guard, minE: localCounts.guard === 0 ? 130 : Math.min(max_energy, 550) },
-            { role: 'harvester', need: localCounts.harvester < rolesQuota.harvester, minE: 200 },
-            { role: 'static_miner', need: needStaticMiner, minE: Math.min(max_energy, 550) },
-            { role: 'carrier', need: localCounts.carrier < rolesQuota.carrier, minE: Math.min(max_energy, 600) },
-            { role: 'upgrader', need: localCounts.upgrader < rolesQuota.upgrader, minE: Math.min(max_energy, 550) },
-            { role: 'builder', need: localCounts.builder < rolesQuota.builder, minE: Math.min(max_energy, 550) }
+            {
+                role: 'guard',
+                need: localCounts.guard < rolesQuota.guard,
+                minE: localCounts.guard === 0 ? 130 : Math.min(max_energy, 550),
+                emergency: isDefenseEmergency
+            },
+            {
+                role: 'harvester',
+                need: localCounts.harvester < rolesQuota.harvester,
+                minE: 200,
+                emergency: isEconomyWipeout
+            },
+            {
+                role: 'static_miner',
+                need: needStaticMiner,
+                minE: Math.min(max_energy, 550),
+                emergency: false
+            },
+            {
+                role: 'carrier',
+                need: localCounts.carrier < rolesQuota.carrier,
+                minE: Math.min(max_energy, 600),
+                emergency: false
+            },
+            {
+                role: 'upgrader',
+                need: localCounts.upgrader < rolesQuota.upgrader,
+                minE: Math.min(max_energy, 550),
+                emergency: false
+            },
+            {
+                role: 'builder',
+                need: localCounts.builder < rolesQuota.builder,
+                minE: Math.min(max_energy, 550),
+                emergency: false
+            }
         ];
 
         for (const item of localDispatchOrder) {
             if (!item.need) continue;
-            const threshold = getEffectiveEnergyTarget(item.role, item.minE, max_energy);
+            const threshold = getEffectiveEnergyTarget(item.role, item.minE, max_energy, item.emergency);
+            const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, item.emergency));
             if (energy >= threshold) {
-                creepbuilder.run(item.role, energy, spawn);
+                creepbuilder.run(item.role, spendBudget, spawn);
             }
             return;
         }
 
-        // 4. Execute Outsourced Global Production Orders assigned to this colony by productionBroker.js
+        // 4. Execute Outsourced Global Production Orders (capped at 80% max_energy)
         const globalOrders = Array.isArray(Memory.globalOrders) ? Memory.globalOrders : [];
         for (let i = 0; i < globalOrders.length; i++) {
             const order = globalOrders[i];
             if (!order || order.assignedRoom !== room.name) continue;
 
-            // Prevent pioneer pile-ups: never exceed 3 total harvesters inside or en route to targetRoom
             if (order.role === 'harvester' && order.targetRoom) {
                 let totalAssigned = 0;
                 for (const name in Game.creeps) {
@@ -142,13 +183,14 @@ const spawner = {
                 }
             }
 
-            const threshold = getEffectiveEnergyTarget(order.role, order.minEnergy || 550, max_energy);
+            const threshold = getEffectiveEnergyTarget(order.role, order.minEnergy || 550, max_energy, false);
+            const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
             if (energy >= threshold) {
                 const mem = { homeRoom: order.targetRoom || room.name };
                 if (order.targetRoom) {
                     mem.targetRoom = order.targetRoom;
                 }
-                const res = creepbuilder.run(order.role, energy, spawn, mem);
+                const res = creepbuilder.run(order.role, spendBudget, spawn, mem);
                 if (res === OK) {
                     Memory.globalOrders.splice(i, 1);
                 }
@@ -156,7 +198,7 @@ const spawner = {
             return;
         }
 
-        // 5. Execute Inter-Room Logistics & Defense Reinforcements from logisticsEngine.js
+        // 5. Execute Inter-Room Logistics & Defense Reinforcements (capped at 80% max_energy)
         const serverLogistics = Memory.serverLogistics && Memory.serverLogistics[room.name];
         if (serverLogistics) {
             const haulRoutes = serverLogistics.haulRoutes || [];
@@ -168,9 +210,10 @@ const spawner = {
                         activeHaulers += 1;
                     }
                 }
-                const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy);
+                const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy, false);
+                const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
                 if (activeHaulers < route.count && energy >= haulerCap) {
-                    creepbuilder.run('inter_hauler', energy, spawn, { targetRoom: route.targetRoom, homeRoom: room.name });
+                    creepbuilder.run('inter_hauler', spendBudget, spawn, { targetRoom: route.targetRoom, homeRoom: room.name });
                     return;
                 }
             }
@@ -184,14 +227,14 @@ const spawner = {
                         activeReinforcements += 1;
                     }
                 }
-                const guardCap = getEffectiveEnergyTarget('guard', Math.min(max_energy, 750), max_energy);
+                const guardCap = getEffectiveEnergyTarget('guard', Math.min(max_energy, 750), max_energy, false);
+                const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
                 if (activeReinforcements < def.count && energy >= guardCap) {
-                    creepbuilder.run('guard', energy, spawn, { targetRoom: def.targetRoom, homeRoom: room.name });
+                    creepbuilder.run('guard', spendBudget, spawn, { targetRoom: def.targetRoom, homeRoom: room.name });
                     return;
                 }
-            }
-        }
-    }
+}
+}
+}
 };
-
 module.exports = spawner;
