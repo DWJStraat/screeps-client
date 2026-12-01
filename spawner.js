@@ -123,6 +123,25 @@ const spawner = {
             const order = globalOrders[i];
             if (!order || order.assignedRoom !== room.name) continue;
 
+            // Prevent pioneer pile-ups: never exceed 3 total harvesters inside or en route to targetRoom
+            if (order.role === 'harvester' && order.targetRoom) {
+                let totalAssigned = 0;
+                for (const name in Game.creeps) {
+                    const c = Game.creeps[name];
+                    if (
+                        c.memory.role === 'harvester' &&
+                        (c.room.name === order.targetRoom || c.memory.targetRoom === order.targetRoom)
+                    ) {
+                        totalAssigned += 1;
+                    }
+                }
+                if (totalAssigned >= 3) {
+                    Memory.globalOrders.splice(i, 1);
+                    i -= 1;
+                    continue;
+                }
+            }
+
             const threshold = getEffectiveEnergyTarget(order.role, order.minEnergy || 550, max_energy);
             if (energy >= threshold) {
                 const mem = { homeRoom: order.targetRoom || room.name };
