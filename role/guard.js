@@ -1,108 +1,110 @@
 const rally = require('action.rally');
-
+const roomCache = require('room.cache');
 
 const roleGuard = {
     run: function(creep) {
-        const room = creep.room;
-        const hostiles = room.find(FIND_HOSTILE_CREEPS);
-        const assignedRoom = creep.memory.targetRoom || creep.memory.homeRoom;
-if (assignedRoom && creep.room.name !== assignedRoom) {
-    creep.moveTo(new RoomPosition(25, 25, assignedRoom), { range: 20, reusePath: 8 });
-    return;
-}
-if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
-    delete creep.memory.targetRoom;
-}
+        if (!creep.memory.homeRoom) {
+            creep.memory.homeRoom = creep.room.name;
+        }
 
-        // Self-heal if damaged
         if (creep.hits < creep.hitsMax && creep.getActiveBodyparts(HEAL) > 0) {
             creep.heal(creep);
         }
 
-        if (hostiles.length > 0) {
-            hostiles.sort((a, b) => {
-                const healDiff = b.getActiveBodyparts(HEAL) - a.getActiveBodyparts(HEAL);
-                if (healDiff !== 0) return healDiff;
-                const dpsA = a.getActiveBodyparts(RANGED_ATTACK) * 2 + a.getActiveBodyparts(ATTACK);
-                const dpsB = b.getActiveBodyparts(RANGED_ATTACK) * 2 + b.getActiveBodyparts(ATTACK);
-                if (dpsB !== dpsA) return dpsB - dpsA;
-                return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
-            });
-
-            const target = hostiles.at(0);
-            const range = creep.pos.getRangeTo(target);
-            const hasMelee = creep.getActiveBodyparts(ATTACK) > 0;
-            const hasRanged = creep.getActiveBodyparts(RANGED_ATTACK) > 0;
-
-            if (hasRanged) {
-                if (range === 1) {
-                    creep.rangedMassAttack();
-                } else if (range <= 3) {
-                    creep.rangedAttack(target);
-                } else {
-                    const opportunistic = creep.pos.findInRange(FIND_HOSTILE_CREEPS, 3).at(0);
-                    if (opportunistic) creep.rangedAttack(opportunistic);
-                }
-            }
-
-            if (hasMelee) {
-                if (range <= 1) {
-                    creep.attack(target);
-                } else {
-                    const adjacent = creep.pos.findInRange(FIND_HOSTILE_CREEPS, 1).at(0);
-                    if (adjacent) creep.attack(adjacent);
-                }
-            }
-
-            // Hold position if ANY hostile creep is already inside weapon range
-            const maxRange = hasRanged ? 3 : 1;
-            const anyInRange = hostiles.some((h) => creep.pos.getRangeTo(h) <= maxRange);
-            if (anyInRange) {
+        // 1. Check for local hostiles first in current room
+        const localHostiles = roomCache.get(creep.room, FIND_HOSTILE_CREEPS);
+        if (localHostiles.length > 0) {
+            if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) {
+                creep.moveTo(25, 25, { reusePath: 2, maxRooms: 1 });
                 return;
             }
-
-            // Prefer standing inside a friendly rampart near the enemy if one is available
-            const defensiveRamparts = room.find(FIND_MY_STRUCTURES, {
-                filter: (s) =>
-                    s.structureType === STRUCTURE_RAMPART &&
-                    s.pos.inRangeTo(target, maxRange + 1) &&
-                    s.pos.lookFor(LOOK_CREEPS).length === 0
-            });
-
-            if (defensiveRamparts.length > 0) {
-                defensiveRamparts.sort((a, b) => a.pos.getRangeTo(target) - b.pos.getRangeTo(target));
-                creep.moveTo(defensiveRamparts.at(0), {
-                    visualizePathStyle: { stroke: '#ff3d57' },
-                    reusePath: 2
-                });
-                return;
-            }
-
-            const desiredRange = (!hasMelee && hasRanged) ? 3 : 1;
-            if (range > desiredRange) {
-                creep.moveTo(target, {
-                    visualizePathStyle: { stroke: '#ff3d57' },
-                    reusePath: 2
-                });
-            }
+            const target = this.pickPriorityHostile(creep, localHostiles);
+            this.engageHostile(creep, target);
             return;
         }
 
-        // Peacetime: heal damaged allies or patrol near Spawn / Rampart perimeter
-        if (creep.getActiveBodyparts(HEAL) > 0) {
-            const injured = creep.pos.findClosestByRange(FIND_MY_CREEPS, {
-                filter: (c) => c.hits < c.hitsMax
-            });
-            if (injured) {
-                if (creep.heal(injured) === ERR_NOT_IN_RANGE) {
-                    creep.moveTo(injured, { reusePath: 3 });
+        // 2. Travel to assigned defense targetRoom if scrambled/dispatched
+        const targetRoom = creep.memory.targetRoom;
+        if (targetRoom) {
+            // Check if server defenseAlert confirms threat is over
+            const alert = Memory.defenseAlert;
+            const stillThreatened = Boolean(
+                alert && alert.active && Array.isArray(alert.threats) &&
+                alert.threats.some((t) => t.roomName === targetRoom)
+            );
+
+            if (creep.room.name !== targetRoom) {
+                if (alert && !stillThreatened) {
+                    delete creep.memory.targetRoom;
+                } else {
+                    creep.moveTo(new RoomPosition(25, 25, targetRoom), {
+                        range: 18,
+                        visualizePathStyle: { stroke: '#ff3d57' },
+                        reusePath: 6
+                    });
+                    return;
                 }
-                return;
+            } else {
+                // Inside targetRoom and 0 local hostiles remain -> stand down and return home
+                delete creep.memory.targetRoom;
             }
         }
 
-                rally.moveToRallyPoint(creep, '#64748b');
+        // 3. Return to homeRoom if currently away in another sector
+        if (creep.room.name !== creep.memory.homeRoom) {
+            creep.moveTo(new RoomPosition(25, 25, creep.memory.homeRoom), {
+                range: 18,
+                visualizePathStyle: { stroke: '#ffab00' },
+                reusePath: 8
+            });
+            return;
+        }
 
+        // 4. Peacetime staging at home rally point
+        rally.moveToRallyPoint(creep, '#ffab00');
+    },
+
+    pickPriorityHostile(creep, hostiles) {
+        const sorted = hostiles.slice().sort((a, b) => {
+            const aHeal = a.getActiveBodyparts(HEAL) > 0 ? 0 : 1;
+            const bHeal = b.getActiveBodyparts(HEAL) > 0 ? 0 : 1;
+            if (aHeal !== bHeal) return aHeal - bHeal;
+
+            const aArmed = (a.getActiveBodyparts(ATTACK) > 0 || a.getActiveBodyparts(RANGED_ATTACK) > 0) ? 0 : 1;
+            const bArmed = (b.getActiveBodyparts(ATTACK) > 0 || b.getActiveBodyparts(RANGED_ATTACK) > 0) ? 0 : 1;
+            if (aArmed !== bArmed) return aArmed - bArmed;
+
+            return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
+        });
+        return sorted.at(0);
+    },
+
+    engageHostile(creep, target) {
+        if (!target) return;
+        const range = creep.pos.getRangeTo(target);
+        const hasAttack = creep.getActiveBodyparts(ATTACK) > 0;
+        const hasRanged = creep.getActiveBodyparts(RANGED_ATTACK) > 0;
+
+        if (hasAttack && range <= 1) {
+            creep.attack(target);
+        }
+        if (hasRanged && range <= 3) {
+            if (range === 1) {
+                creep.rangedMassAttack();
+            } else {
+                creep.rangedAttack(target);
+            }
+        }
+
+        const desiredRange = hasAttack ? 1 : 3;
+        if (range > desiredRange) {
+            creep.moveTo(target, {
+                range: desiredRange,
+                visualizePathStyle: { stroke: '#ff3d57' },
+                reusePath: 2,
+                maxRooms: 1
+            });
+        }
     }
 };
 
