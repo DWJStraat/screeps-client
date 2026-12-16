@@ -18,6 +18,10 @@ const buildExecutor = require('./room/buildExecutor');
 const trafficManager = require('./room/traffic');
 const structureManager = require('./room/structureManager');
 const miningManager = require('./room/miningManager');
+const linkManager = require('./room/linkManager');
+const energyRelay = require('./action/relay');
+
+const ENERGY_RELAY_TRACKED_ROLES = new Set(['harvester', 'remote_miner', 'static_miner']);
 
 // Creep role dictionary mapping
 const roles = {
@@ -104,8 +108,9 @@ function runCreeps() {
 
         const roleName = creep.memory.role;
         const roleModule = roles[roleName];
+        let handled = pickUpEnergyUnderfoot(creep);
 
-        if (!pickUpEnergyUnderfoot(creep)) {
+        if (!handled) {
             if (roleModule && typeof roleModule.run === 'function') {
                 try {
                     roleModule.run(creep);
@@ -115,6 +120,10 @@ function runCreeps() {
             } else if (typeof creep.memory.role === 'undefined') {
                 creep.memory.role = 'harvester';
             }
+        }
+
+        if (ENERGY_RELAY_TRACKED_ROLES.has(roleName)) {
+            energyRelay.recordEnergy(creep);
         }
 
         if (roadManager && typeof roadManager.recordTraffic === 'function') {
@@ -138,6 +147,10 @@ function runRooms() {
     for (const roomName in Game.rooms) {
         const room = Game.rooms[roomName];
         if (!room.controller || !room.controller.my) continue;
+
+        if (linkManager && typeof linkManager.run === 'function') {
+            linkManager.run(room);
+        }
 
         // Stagger periodic planning routines using a room name hash offset
         const roomHash = roomName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);

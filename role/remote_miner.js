@@ -1,4 +1,6 @@
 
+const relay = require('action.relay');
+
 const roleRemoteMiner = {
     run: function(creep) {
         // Transform into a local static_miner immediately if a Spawn construction site exists in this room
@@ -130,6 +132,10 @@ const roleRemoteMiner = {
                 creep.harvest(source);
                 return;
             }
+        }
+
+        if (!adjacentStore && relay.run(creep)) {
+            return;
         }
 
         if (!container && storedEnergy >= 20 && creep.getActiveBodyparts(WORK) > 0) {

@@ -196,6 +196,10 @@ const roleHarvester = {
                 return;
             }
 
+            if (relay.run(creep)) {
+                return;
+            }
+
             const needyCreeps = roomCache.get(room, FIND_MY_CREEPS).filter(
                 (c) =>
                     (c.memory.role === 'builder' || c.memory.role === 'upgrader') &&

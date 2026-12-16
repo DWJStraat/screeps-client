@@ -3,6 +3,7 @@ const numbers = require('spawner_numbers');
 const creepbuilder = require('creepbuilder');
 const memory = require('spawn_memory_handler');
 const roomCache = require('room.cache');
+const roomBudget = require('./roomBudget');
 
 const TRAVEL_BUFFER_TICKS = 25;
 const MAX_UNIT_ENERGY_SHARE = 0.8;
@@ -27,10 +28,9 @@ function getMaxUnitBudget(maxEnergy, isEmergency = false) {
     return Math.max(200, Math.floor(maxEnergy * MAX_UNIT_ENERGY_SHARE));
 }
 
-function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy, isEmergency = false) {
+function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy, isEmergency = false, roomName) {
     const hardCap = getMaxUnitBudget(maxEnergy, isEmergency);
-    const caps = Memory.roleEnergyCaps || {};
-    const customCap = Number(caps[role]);
+    const customCap = roomBudget.getRoleEnergyCap(role, roomName);
     if (customCap && customCap > 0) {
         return Math.min(hardCap, customCap);
     }
@@ -180,7 +180,7 @@ const spawner = {
 
         for (const item of localDispatchOrder) {
             if (!item.need) continue;
-            const threshold = getEffectiveEnergyTarget(item.role, item.minE, max_energy, item.emergency);
+            const threshold = getEffectiveEnergyTarget(item.role, item.minE, max_energy, item.emergency, room.name);
             const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, item.emergency));
             if (energy >= threshold) {
                 creepbuilder.run(item.role, spendBudget, spawn);
@@ -214,7 +214,7 @@ const spawner = {
                 }
             }
 
-            const threshold = getEffectiveEnergyTarget(order.role, order.minEnergy || 550, max_energy, false);
+            const threshold = getEffectiveEnergyTarget(order.role, order.minEnergy || 550, max_energy, false, room.name);
             const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
             if (energy >= threshold) {
                 const mem = { homeRoom: order.targetRoom || room.name };
@@ -267,7 +267,7 @@ const spawner = {
                         activeHaulers += 1;
                     }
                 }
-                const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy, false);
+                const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy, false, room.name);
                 const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
                 if (activeHaulers < count && energy >= haulerCap) {
                     creepbuilder.run('inter_hauler', spendBudget, spawn, {
@@ -288,7 +288,7 @@ const spawner = {
                         activeReinforcements += 1;
                     }
                 }
-                const guardCap = getEffectiveEnergyTarget('guard', Math.min(max_energy, 750), max_energy, false);
+                const guardCap = getEffectiveEnergyTarget('guard', Math.min(max_energy, 750), max_energy, false, room.name);
                 const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
                 if (activeReinforcements < def.count && energy >= guardCap) {
                     creepbuilder.run('guard', spendBudget, spawn, { targetRoom: def.targetRoom, homeRoom: room.name });

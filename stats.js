@@ -212,6 +212,7 @@ const Stats = {
                 economyFocus: 'balanced'
             };
             payload.roleEnergyCaps = Memory.roleEnergyCaps || {};
+            payload.roomRoleEnergyCaps = Memory.roomRoleEnergyCaps || {};
             payload.goalPopulace = Memory.goalPopulace || {};
             payload.roomIntel = Memory.roomIntel || {};
         }

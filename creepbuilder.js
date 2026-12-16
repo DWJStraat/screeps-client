@@ -9,6 +9,8 @@ const PART_COSTS = {
     tough: 10
 };
 
+const roomBudget = require('./roomBudget');
+
 const PART_ORDER = {
     tough: 0,
     work: 1,
@@ -42,8 +44,7 @@ function buildScaledBody(pattern, maxEnergy, maxParts = 50) {
 
 const CreepBuilder = {
     run(role, energyBudget, spawn, extraMemory) {
-        const roleCaps = Memory.roleEnergyCaps || {};
-        const customCap = Number(roleCaps[role]);
+        const customCap = roomBudget.getRoleEnergyCap(role, spawn.room.name);
         const effectiveBudget = (customCap && customCap > 0)
             ? Math.min(energyBudget, customCap)
             : energyBudget;
