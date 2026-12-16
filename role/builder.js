@@ -4,6 +4,7 @@ const PRIORITY_TYPES = Array.of(
     STRUCTURE_SPAWN,
     STRUCTURE_EXTENSION,
     STRUCTURE_TOWER,
+    STRUCTURE_LINK,
     STRUCTURE_CONTAINER,
     STRUCTURE_STORAGE,
     STRUCTURE_RAMPART
@@ -35,21 +36,22 @@ const roleBuilder = {
 
         const room = creep.room;
         const allSites = roomCache.get(room, FIND_CONSTRUCTION_SITES);
-        const nonRoadSites = allSites.filter((s) => s.structureType !== STRUCTURE_ROAD);
+        const prioritizedSites = allSites.filter((s) => PRIORITY_TYPES.includes(s.structureType));
 
         let targetSite = creep.memory.buildTargetId ? Game.getObjectById(creep.memory.buildTargetId) : null;
-        if (targetSite && targetSite.structureType === STRUCTURE_ROAD && nonRoadSites.length > 0) {
+        if (
+            targetSite &&
+            prioritizedSites.length > 0 &&
+            !PRIORITY_TYPES.includes(targetSite.structureType)
+        ) {
             targetSite = null;
             delete creep.memory.buildTargetId;
         }
 
         if (!targetSite) {
-            const candidatePool = nonRoadSites.length > 0 ? nonRoadSites : allSites;
+            const candidatePool = prioritizedSites.length > 0 ? prioritizedSites : allSites;
             if (candidatePool.length > 0) {
-                const highPriority = candidatePool.filter((s) => PRIORITY_TYPES.includes(s.structureType));
-                const pool = highPriority.length > 0 ? highPriority : candidatePool;
-
-                targetSite = creep.pos.findClosestByRange(pool) || pool.at(0);
+                targetSite = creep.pos.findClosestByRange(candidatePool) || candidatePool.at(0);
                 if (targetSite) {
                     creep.memory.buildTargetId = targetSite.id;
                 }
