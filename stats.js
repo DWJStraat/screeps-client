@@ -110,7 +110,8 @@ function collectShardRooms() {
             creeps: visibleCreeps,
             hostiles: hostiles.map((creep) => ({
                 name: creep.name,
-                owner: creep.owner && creep.owner.username
+                owner: creep.owner && creep.owner.username,
+                ttl: creep.ticksToLive || 0
             })),
             constructionSites: room.find(FIND_CONSTRUCTION_SITES).length,
             sources: room.find(FIND_SOURCES).length,
