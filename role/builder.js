@@ -16,6 +16,16 @@ const roleBuilder = {
             return;
         }
 
+        const targetRoom = creep.memory.targetRoom;
+        if (targetRoom && creep.room.name !== targetRoom) {
+            creep.moveTo(new RoomPosition(25, 25, targetRoom), {
+                range: 20,
+                visualizePathStyle: { stroke: '#ffab00' },
+                reusePath: 8
+            });
+            return;
+        }
+
         if (creep.memory.building && creep.store[RESOURCE_ENERGY] === 0) {
             creep.memory.building = false;
         }

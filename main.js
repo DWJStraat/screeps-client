@@ -16,6 +16,8 @@ const spawner = require('./spawner');
 const roadManager = require('./road_manager');
 const buildExecutor = require('./room/buildExecutor');
 const trafficManager = require('./room/traffic');
+const structureManager = require('./room/structureManager');
+const miningManager = require('./room/miningManager');
 
 // Creep role dictionary mapping
 const roles = {
@@ -23,8 +25,10 @@ const roles = {
     upgrader: require('./role/upgrader'),
     builder: require('./role/builder'),
     hauler: require('./role/hauler'),
+    inter_hauler: require('./role/inter_hauler'),
     repairer: require('./role/repairer'),
-    scavenger: require('./scavenge/scavenger')
+    scavenger: require('./scavenge/scavenger'),
+    mineral_miner: require('./role/mineral_miner')
 };
 
 /**
@@ -43,9 +47,33 @@ function cleanupMemory() {
  * Execute role logic for all active creeps and handle room traffic anti-deadlocks.
  */
 function runCreeps() {
+    // Apply server-calculated unit redistribution without per-creep server logic.
+    const creepReassignments = Memory.creepReassignments || {};
     for (const name in Game.creeps) {
         const creep = Game.creeps[name];
         if (creep.spawning) continue;
+
+        const targetRoom = creepReassignments[name];
+        if (targetRoom &&
+            (creep.memory.role === 'harvester' ||
+             creep.memory.role === 'carrier' ||
+             creep.memory.role === 'builder' ||
+             creep.memory.role === 'upgrader' ||
+             creep.memory.role === 'guard')) {
+            if (!creep.memory.serverAssignedTarget) {
+                creep.memory.serverOriginalHomeRoom = creep.memory.homeRoom || creep.room.name;
+            }
+            if (creep.memory.targetRoom !== targetRoom) {
+                creep.memory.targetRoom = targetRoom;
+            }
+            creep.memory.serverAssignedTarget = targetRoom;
+            creep.memory.homeRoom = targetRoom;
+        } else if (creep.memory.serverAssignedTarget && !targetRoom) {
+            creep.memory.homeRoom = creep.memory.serverOriginalHomeRoom || creep.memory.homeRoom;
+            delete creep.memory.serverAssignedTarget;
+            delete creep.memory.serverOriginalHomeRoom;
+            delete creep.memory.targetRoom;
+        }
 
         const roleName = creep.memory.role;
         const roleModule = roles[roleName];
@@ -78,13 +106,27 @@ function runRooms() {
         const room = Game.rooms[roomName];
         if (!room.controller || !room.controller.my) continue;
 
-        // Run room spawner logic
-        if (spawner && typeof spawner.run === 'function') {
-            spawner.run(room);
-        }
-
         // Stagger periodic planning routines using a room name hash offset
         const roomHash = roomName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+
+        // Run spawner logic once per available Spawn, staggered by 2 ticks to reduce CPU.
+        if (spawner && typeof spawner.run === 'function' && (Game.time + roomHash) % 2 === 0) {
+            const spawns = room.find(FIND_MY_SPAWNS);
+            for (const spawn of spawns) {
+                if (spawn.spawning) continue;
+                spawner.run(spawn);
+            }
+        }
+
+        if (structureManager && typeof structureManager.run === 'function' &&
+            (Game.time + roomHash) % 10 === 0) {
+            structureManager.run(room);
+        }
+
+        if (miningManager && typeof miningManager.run === 'function' &&
+            (Game.time + roomHash) % 20 === 0) {
+            miningManager.run(room);
+        }
 
         // Execute blueprint / construction planner (every 15 ticks offset)
         if ((Game.time + roomHash) % 15 === 0) {

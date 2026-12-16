@@ -6,7 +6,10 @@ const STRUCTURE_MAP = {
     extension: STRUCTURE_EXTENSION,
     tower: STRUCTURE_TOWER,
     storage: STRUCTURE_STORAGE,
-    rampart: STRUCTURE_RAMPART
+    rampart: STRUCTURE_RAMPART,
+    terminal: STRUCTURE_TERMINAL,
+    link: STRUCTURE_LINK,
+    extractor: STRUCTURE_EXTRACTOR
 };
 
 const RoomBuildExecutor = {

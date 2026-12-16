@@ -53,6 +53,11 @@ const roleInterHauler = {
                 ? room.storage
                 : null;
 
+            if (!dropoff && room.terminal &&
+                room.terminal.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
+                dropoff = room.terminal;
+            }
+
             // 2. Otherwise fill Spawns, Extensions, or Towers
             if (!dropoff) {
                 const primary = myStructures.filter(
@@ -128,6 +133,34 @@ const roleInterHauler = {
                     ignoreCreeps: true,
                     maxRooms: 1
                 });
+            }
+        } else if (home.terminal &&
+                   (home.terminal.store[RESOURCE_ENERGY] || 0) > 5000) {
+            if (creep.withdraw(home.terminal, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                creep.moveTo(home.terminal, {
+                    visualizePathStyle: { stroke: '#00e5ff' },
+                    reusePath: 6,
+                    ignoreCreeps: true,
+                    maxRooms: 1
+                });
+            }
+        } else {
+            const containers = roomCache.get(home, FIND_STRUCTURES).filter(
+                (structure) =>
+                    structure.structureType === STRUCTURE_CONTAINER &&
+                    (structure.store[RESOURCE_ENERGY] || 0) > creep.store.getCapacity()
+            ).sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b));
+
+            if (containers.length > 0) {
+                const container = containers[0];
+                if (creep.withdraw(container, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                    creep.moveTo(container, {
+                        visualizePathStyle: { stroke: '#00e5ff' },
+                        reusePath: 6,
+                        ignoreCreeps: true,
+                        maxRooms: 1
+                    });
+                }
             }
         }
     }

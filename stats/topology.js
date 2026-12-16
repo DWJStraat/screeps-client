@@ -54,6 +54,46 @@ const StatsTopology = {
             hitsPct: Math.round((t.hits / t.hitsMax) * 100)
         }));
 
+        const links = room.find(FIND_MY_STRUCTURES, {
+            filter: (s) => s.structureType === STRUCTURE_LINK
+        }).map((link) => ({
+            id: link.id,
+            x: link.pos.x,
+            y: link.pos.y,
+            energy: link.store[RESOURCE_ENERGY],
+            capacity: link.store.getCapacity(RESOURCE_ENERGY),
+            cooldown: link.cooldown
+        }));
+
+        const terminal = room.terminal ? {
+            x: room.terminal.pos.x,
+            y: room.terminal.pos.y,
+            energy: room.terminal.store[RESOURCE_ENERGY],
+            capacity: room.terminal.store.getCapacity(),
+            cooldown: room.terminal.cooldown,
+            mineralTotal: _.sum(
+                Object.keys(room.terminal.store).filter((resource) => resource !== RESOURCE_ENERGY),
+                (resource) => room.terminal.store[resource]
+            )
+        } : null;
+
+        const extractors = room.find(FIND_MY_STRUCTURES, {
+            filter: (s) => s.structureType === STRUCTURE_EXTRACTOR
+        }).map((extractor) => ({
+            id: extractor.id,
+            x: extractor.pos.x,
+            y: extractor.pos.y
+        }));
+
+        const minerals = room.find(FIND_MINERALS).map((mineral) => ({
+            id: mineral.id,
+            resourceType: mineral.mineralType,
+            x: mineral.pos.x,
+            y: mineral.pos.y,
+            amount: mineral.mineralAmount,
+            density: mineral.density
+        }));
+
         const drops = room.find(FIND_DROPPED_RESOURCES, {
             filter: (r) => r.resourceType === RESOURCE_ENERGY
         }).map((d) => ({
@@ -107,6 +147,7 @@ const StatsTopology = {
                     capacity: room.storage.store.getCapacity(RESOURCE_ENERGY),
                     hitsPct: Math.round((room.storage.hits / room.storage.hitsMax) * 100)
                 } : null,
+                terminal,
                 droppedEnergy: _.sum(drops, 'amount'),
                 hostiles: room.find(FIND_HOSTILE_CREEPS).length,
                 constructionSites: siteObjs.length,
@@ -122,6 +163,9 @@ const StatsTopology = {
                     containers,
                     spawns,
                     towers,
+                    links,
+                    extractors,
+                    minerals,
                     drops,
                     creeps
                 }

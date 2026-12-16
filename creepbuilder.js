@@ -54,7 +54,9 @@ const CreepBuilder = {
             upgrader: Array.of(WORK, CARRY, MOVE),
             static_miner: Array.of(WORK, WORK, CARRY, MOVE),
             carrier: Array.of(CARRY, CARRY, MOVE),
+            inter_hauler: Array.of(CARRY, CARRY, MOVE),
             remote_miner: Array.of(WORK, WORK, CARRY, MOVE, MOVE),
+            mineral_miner: Array.of(WORK, WORK, CARRY, MOVE),
             remote_carrier: Array.of(CARRY, CARRY, MOVE),
             reserver: Array.of(CLAIM, MOVE),
             thief: Array.of(CARRY, MOVE),
@@ -78,6 +80,8 @@ const CreepBuilder = {
             body = buildScaledBody(patterns.remote_miner, Math.min(effectiveBudget, 750), 9);
         } else if (role === 'reserver') {
             body = buildScaledBody(patterns.reserver, Math.min(effectiveBudget, 1300), 4);
+        } else if (role === 'mineral_miner') {
+            body = buildScaledBody(patterns.mineral_miner, effectiveBudget, 16);
         } else if (role === 'guard' && effectiveBudget < 260) {
             body = Array.of(ATTACK, MOVE);
         } else if (role === 'conquer') {

@@ -7,6 +7,13 @@ const roomCache = require('room.cache');
 const TRAVEL_BUFFER_TICKS = 25;
 const MAX_UNIT_ENERGY_SHARE = 0.8;
 
+function hasActiveServerPlan() {
+    if (Memory.serverPlanExpires && typeof Game !== 'undefined') {
+        if (Game.time > Memory.serverPlanExpires) return false;
+    }
+    return true;
+}
+
 function isHealthyCreep(creep) {
     if (creep.spawning || creep.ticksToLive === undefined) {
         return true;
@@ -71,7 +78,8 @@ const spawner = {
             static_miner: 0,
             carrier: 0,
             upgrader: 0,
-            builder: 0
+            builder: 0,
+            mineral_miner: 0
         };
         let currentMinerWorkParts = 0;
 
@@ -87,19 +95,34 @@ const spawner = {
         }
 
         // 2. Resolve local room quotas
-        const serverRoomQuota = Memory.serverQuotas && Memory.serverQuotas[room.name];
+        const serverRoomQuota = hasActiveServerPlan()
+            ? (Memory.serverQuotas && Memory.serverQuotas[room.name])
+            : null;
         const sources = roomCache.get(room, FIND_SOURCES);
         const cachedSlots = Memory.miningSlots && Memory.miningSlots[room.name];
         const sourceSlots = Array.isArray(cachedSlots) ? cachedSlots.length : (sources.length * 2);
+        const minerals = roomCache.get(room, FIND_MINERALS);
+        const hasMineralExtractor = minerals.some((mineral) =>
+            mineral.mineralAmount > 0 &&
+            mineral.pos.lookFor(LOOK_STRUCTURES).some(
+                (structure) => structure.structureType === STRUCTURE_EXTRACTOR
+            )
+        );
 
-        const rolesQuota = (serverRoomQuota && serverRoomQuota.roles) || {
+        const defaultRoles = {
             guard: hostiles.length > 0 ? Math.min(5, hostiles.length + 1) : 0,
             harvester: localCounts.carrier === 0 ? 2 : 0,
             static_miner: flows.mining !== false ? sources.length : 0,
             carrier: flows.carriers !== false && localCounts.static_miner > 0 ? sources.length * 2 : 0,
             upgrader: flows.upgrading !== false ? 1 : 0,
-            builder: flows.building !== false && roomCache.get(room, FIND_CONSTRUCTION_SITES).length > 0 ? 1 : 0
+            builder: flows.building !== false && roomCache.get(room, FIND_CONSTRUCTION_SITES).length > 0 ? 1 : 0,
+            mineral_miner: hasMineralExtractor ? 1 : 0
         };
+        const rolesQuota = Object.assign(
+            {},
+            defaultRoles,
+            (serverRoomQuota && serverRoomQuota.roles) || {}
+        );
 
         const needStaticMiner =
             localCounts.static_miner < sourceSlots &&
@@ -136,6 +159,12 @@ const spawner = {
                 emergency: false
             },
             {
+                role: 'mineral_miner',
+                need: (localCounts.mineral_miner || 0) < (rolesQuota.mineral_miner || 0),
+                minE: Math.min(max_energy, 650),
+                emergency: false
+            },
+            {
                 role: 'upgrader',
                 need: localCounts.upgrader < rolesQuota.upgrader,
                 minE: Math.min(max_energy, 550),
@@ -160,7 +189,9 @@ const spawner = {
         }
 
         // 4. Execute Outsourced Global Production Orders (capped at 80% max_energy)
-        const globalOrders = Array.isArray(Memory.globalOrders) ? Memory.globalOrders : [];
+        const globalOrders = hasActiveServerPlan() && Array.isArray(Memory.globalOrders)
+            ? Memory.globalOrders
+            : [];
         for (let i = 0; i < globalOrders.length; i++) {
             const order = globalOrders[i];
             if (!order || order.assignedRoom !== room.name) continue;
@@ -199,7 +230,9 @@ const spawner = {
         }
 
         // 5. Execute Inter-Room Logistics & Defense Reinforcements (capped at 80% max_energy)
-        const serverLogistics = Memory.serverLogistics && Memory.serverLogistics[room.name];
+        const serverLogistics = hasActiveServerPlan()
+            ? (Memory.serverLogistics && Memory.serverLogistics[room.name])
+            : null;
         if (serverLogistics) {
             const haulRoutes = serverLogistics.haulRoutes || [];
             for (const route of haulRoutes) {
