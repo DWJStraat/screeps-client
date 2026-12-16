@@ -72,6 +72,15 @@ const roleHarvester = {
             }
         }
 
+        if (creep.memory.homeRoom && creep.room.name !== creep.memory.homeRoom) {
+            creep.moveTo(new RoomPosition(25, 25, creep.memory.homeRoom), {
+                range: 20,
+                visualizePathStyle: { stroke: '#00e5ff' },
+                reusePath: 8
+            });
+            return;
+        }
+
         const room = creep.room;
         const carried = creep.store[RESOURCE_ENERGY] || 0;
         const freeCap = creep.store.getFreeCapacity(RESOURCE_ENERGY);

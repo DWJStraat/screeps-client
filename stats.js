@@ -32,6 +32,95 @@ function buildTerrainString(room) {
     return chars.join('');
 }
 
+function collectShardRooms() {
+    const rooms = {};
+
+    for (const roomName in Game.rooms) {
+        const room = Game.rooms[roomName];
+        const controller = room.controller;
+        const structures = room.find(FIND_STRUCTURES);
+        const creeps = room.find(FIND_CREEPS);
+        const hostiles = room.find(FIND_HOSTILE_CREEPS);
+        const resources = {};
+        const terminalResources = {};
+        const structureCounts = {};
+        let storageEnergy = 0;
+        let terminalEnergy = 0;
+        let linkEnergy = 0;
+
+        for (const structure of structures) {
+            structureCounts[structure.structureType] =
+                (structureCounts[structure.structureType] || 0) + 1;
+            if (!structure.store) continue;
+
+            for (const resource of Object.keys(structure.store)) {
+                const amount = structure.store[resource] || 0;
+                resources[resource] = (resources[resource] || 0) + amount;
+                if (structure.structureType === STRUCTURE_TERMINAL) {
+                    terminalResources[resource] = (terminalResources[resource] || 0) + amount;
+                }
+                if (resource !== RESOURCE_ENERGY) continue;
+                if (structure.structureType === STRUCTURE_STORAGE) storageEnergy += amount;
+                if (structure.structureType === STRUCTURE_TERMINAL) terminalEnergy += amount;
+                if (structure.structureType === STRUCTURE_LINK) linkEnergy += amount;
+            }
+        }
+
+        const creepsByRole = {};
+        const visibleCreeps = creeps.map((creep) => {
+            const role = creep.memory && creep.memory.role;
+            if (creep.my && role) creepsByRole[role] = (creepsByRole[role] || 0) + 1;
+            return {
+                name: creep.name,
+                role: role || (creep.my ? 'unknown' : 'hostile'),
+                owner: creep.owner && creep.owner.username,
+                my: Boolean(creep.my),
+                ttl: creep.ticksToLive || 0,
+                energy: creep.store ? creep.store[RESOURCE_ENERGY] || 0 : 0,
+                homeRoom: creep.memory && creep.memory.homeRoom,
+                targetRoom: creep.memory && creep.memory.targetRoom
+            };
+        });
+
+        const minerals = room.find(FIND_MINERALS).map((mineral) => ({
+            resourceType: mineral.mineralType,
+            amount: mineral.mineralAmount
+        }));
+
+        rooms[roomName] = {
+            visible: true,
+            lastSeen: Game.time,
+            owned: Boolean(controller && controller.my),
+            owner: controller && controller.owner ? controller.owner.username : null,
+            reservation: controller && controller.reservation
+                ? controller.reservation.username
+                : null,
+            rcl: controller ? controller.level : 0,
+            ticksToDowngrade: controller && controller.my ? controller.ticksToDowngrade : null,
+            energyAvailable: room.energyAvailable,
+            energyCapacity: room.energyCapacityAvailable,
+            storedEnergy: resources[RESOURCE_ENERGY] || 0,
+            storageEnergy,
+            terminalEnergy,
+            linkEnergy,
+            resources,
+            terminalResources,
+            structureCounts,
+            creepsByRole,
+            creeps: visibleCreeps,
+            hostiles: hostiles.map((creep) => ({
+                name: creep.name,
+                owner: creep.owner && creep.owner.username
+            })),
+            constructionSites: room.find(FIND_CONSTRUCTION_SITES).length,
+            sources: room.find(FIND_SOURCES).length,
+            minerals
+        };
+    }
+
+    return rooms;
+}
+
 const Stats = {
     run() {
         if (Game.time % 4 !== 0) {
@@ -107,10 +196,14 @@ const Stats = {
             totalStolenEnergy: Memory.totalStolenEnergy || 0,
             remoteMines: Memory.remoteMines || {},
             serverLogistics: Memory.serverLogistics || {},
-            creepReassignments: Memory.creepReassignments || {}
+            creepReassignments: Memory.creepReassignments || {},
+            manualCreepReassignments: Memory.manualCreepReassignments || {},
+            manualEnergyRoutes: Memory.manualEnergyRoutes || {},
+            manualTerminalOrders: Memory.manualTerminalOrders || []
         };
 
         if (isFullSync) {
+            payload.shardRooms = collectShardRooms();
             payload.opsPriorities = Memory.opsPriorities || {
                 attackerTargetMode: 'creeps_first',
                 autoExpand: true,

@@ -45,12 +45,18 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
 
         // Store is empty (0 energy): check for adjacent Controller Container/Link within range 3
         const allStructures = roomCache.get(room, FIND_STRUCTURES);
-        const localStore = allStructures.find(
+        const localStores = allStructures.filter(
             (s) =>
                 (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_LINK) &&
                 (s.store[RESOURCE_ENERGY] || 0) > 0 &&
                 s.pos.inRangeTo(controller, 3)
         );
+        localStores.sort((a, b) => {
+            if (a.structureType === STRUCTURE_LINK && b.structureType !== STRUCTURE_LINK) return -1;
+            if (b.structureType === STRUCTURE_LINK && a.structureType !== STRUCTURE_LINK) return 1;
+            return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
+        });
+        const localStore = localStores[0];
 
         if (localStore) {
             if (creep.withdraw(localStore, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {

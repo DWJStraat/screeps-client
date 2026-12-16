@@ -1,5 +1,3 @@
-const roomCache = require('room.cache');
-
 const MINERAL_RESOURCES = [
     RESOURCE_HYDROGEN,
     RESOURCE_OXYGEN,
@@ -14,44 +12,6 @@ function getStoreAmount(store, resource) {
     return store && store[resource] ? store[resource] : 0;
 }
 
-function runLinks(room) {
-    const links = roomCache.get(room, FIND_MY_STRUCTURES).filter(
-        (structure) => structure.structureType === STRUCTURE_LINK
-    );
-    if (links.length < 2) return;
-
-    const controller = room.controller;
-    const controllerLink = controller
-        ? links.find((link) => link.pos.inRangeTo(controller, 3))
-        : null;
-    const storageLink = room.storage
-        ? links.find((link) => link.pos.inRangeTo(room.storage, 2))
-        : null;
-
-    for (const link of links) {
-        if (link.cooldown > 0) continue;
-        if (link === controllerLink) continue;
-
-        const preferred = controllerLink &&
-            (controllerLink.store[RESOURCE_ENERGY] || 0) < 400 &&
-            link.pos.inRangeTo(controllerLink, 50)
-                ? controllerLink
-                : storageLink;
-
-        const target = preferred && preferred !== link &&
-            preferred.store.getFreeCapacity(RESOURCE_ENERGY) > 0
-                ? preferred
-                : null;
-
-        if (!target) continue;
-        const available = link.store[RESOURCE_ENERGY] || 0;
-        const amount = Math.min(available, target.store.getFreeCapacity(RESOURCE_ENERGY), 800);
-        if (amount >= 100) {
-            link.transferEnergy(target, amount);
-        }
-    }
-}
-
 function getCombinedRoomEnergy(roomName) {
     const room = Game.rooms[roomName];
     if (!room) return null;
@@ -63,6 +23,49 @@ function getCombinedRoomEnergy(roomName) {
         energy: getStoreAmount(storage && storage.store, RESOURCE_ENERGY) +
             getStoreAmount(terminal && terminal.store, RESOURCE_ENERGY)
     };
+}
+
+function processManualTerminalOrders(room) {
+    const orders = Array.isArray(Memory.manualTerminalOrders)
+        ? Memory.manualTerminalOrders
+        : [];
+    const orderIndex = orders.findIndex((order) => order && order.fromRoom === room.name);
+    if (orderIndex < 0) return false;
+
+    const order = orders[orderIndex];
+    const terminal = room.terminal;
+    if (!terminal || terminal.cooldown > 0) return true;
+
+    if (
+        typeof order.toRoom !== 'string' ||
+        typeof order.resourceType !== 'string' ||
+        !Number.isInteger(order.amount) ||
+        order.amount <= 0 ||
+        order.toRoom === room.name
+    ) {
+        console.log(`[TERMINAL] Discarded invalid manual transfer from ${room.name}`);
+        orders.splice(orderIndex, 1);
+        return true;
+    }
+
+    const result = terminal.send(order.resourceType, order.amount, order.toRoom);
+    if (result === OK) {
+        console.log(
+            `[TERMINAL] Sent ${order.amount} ${order.resourceType} from ${room.name} to ${order.toRoom}`
+        );
+        orders.splice(orderIndex, 1);
+    } else if (
+        result !== ERR_TIRED &&
+        result !== ERR_NOT_ENOUGH_RESOURCES &&
+        result !== ERR_FULL
+    ) {
+        console.log(
+            `[TERMINAL] Manual transfer failed (${result}): ${room.name} to ${order.toRoom}`
+        );
+        orders.splice(orderIndex, 1);
+    }
+
+    return true;
 }
 
 function runTerminal(room) {
@@ -125,8 +128,9 @@ function runTerminal(room) {
 const RoomStructureManager = {
     run(room) {
         if (!room || !room.controller || !room.controller.my) return;
-        runLinks(room);
-        runTerminal(room);
+        if (!processManualTerminalOrders(room)) {
+            runTerminal(room);
+        }
     }
 };
 

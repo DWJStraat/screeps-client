@@ -33,13 +33,19 @@ const roleStaticMiner = {
         const isFull = hasCapacity && creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0;
 
         // Check for an adjacent Link or Container with available space
-        const adjacentStore = hasCapacity
+        const adjacentStores = hasCapacity
             ? creep.pos.findInRange(FIND_STRUCTURES, 1, {
                 filter: (s) =>
                     (s.structureType === STRUCTURE_LINK || s.structureType === STRUCTURE_CONTAINER) &&
                     s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
-            }).at(0)
-            : null;
+            })
+            : [];
+        adjacentStores.sort((a, b) => {
+            if (a.structureType === STRUCTURE_LINK && b.structureType !== STRUCTURE_LINK) return -1;
+            if (b.structureType === STRUCTURE_LINK && a.structureType !== STRUCTURE_LINK) return 1;
+            return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
+        });
+        const adjacentStore = adjacentStores[0] || null;
 
         // Break out of drain mode immediately if store is empty OR adjacent storage space opened up
         if (storedEnergy === 0 || adjacentStore) {

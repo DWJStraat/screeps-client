@@ -20,6 +20,9 @@ const roleInterHauler = {
         const carried = creep.store[RESOURCE_ENERGY] || 0;
         const freeCap = creep.store.getFreeCapacity(RESOURCE_ENERGY);
 
+        if (carried === 0) {
+            delete creep.memory.loadedFromLink;
+        }
         if (creep.memory.delivering && carried === 0) {
             creep.memory.delivering = false;
         }
@@ -48,11 +51,19 @@ const roleInterHauler = {
             const room = creep.room;
             const myStructures = roomCache.get(room, FIND_MY_STRUCTURES);
 
-            // 1. Prioritize Storage if built and has space
-            let dropoff = (room.storage && room.storage.store.getFreeCapacity(RESOURCE_ENERGY) > 0)
-                ? room.storage
-                : null;
-
+            // Avoid cycling energy directly from one link into another.
+            const nearestLink = creep.memory.loadedFromLink
+                ? null
+                : creep.pos.findClosestByRange(myStructures.filter(
+                    (structure) =>
+                        structure.structureType === STRUCTURE_LINK &&
+                        structure.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                ));
+            let dropoff = nearestLink;
+            if (!dropoff && room.storage &&
+                room.storage.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
+                dropoff = room.storage;
+            }
             if (!dropoff && room.terminal &&
                 room.terminal.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
                 dropoff = room.terminal;
@@ -125,7 +136,23 @@ const roleInterHauler = {
         }
 
         const home = creep.room;
-        if (home.storage && (home.storage.store[RESOURCE_ENERGY] || 0) > 5000) {
+        const availableLinks = roomCache.get(home, FIND_MY_STRUCTURES).filter(
+            (structure) =>
+                structure.structureType === STRUCTURE_LINK &&
+                (structure.store[RESOURCE_ENERGY] || 0) > 0
+        );
+        const nearestLink = creep.pos.findClosestByRange(availableLinks);
+        if (nearestLink) {
+            creep.memory.loadedFromLink = true;
+            if (creep.withdraw(nearestLink, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                creep.moveTo(nearestLink, {
+                    visualizePathStyle: { stroke: '#00e5ff' },
+                    reusePath: 6,
+                    ignoreCreeps: true,
+                    maxRooms: 1
+                });
+            }
+        } else if (home.storage && (home.storage.store[RESOURCE_ENERGY] || 0) > 5000) {
             if (creep.withdraw(home.storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 creep.moveTo(home.storage, {
                     visualizePathStyle: { stroke: '#00e5ff' },

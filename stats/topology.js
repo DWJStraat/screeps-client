@@ -113,7 +113,9 @@ const StatsTopology = {
             capacity: c.store.getCapacity(RESOURCE_ENERGY),
             workParts: c.getActiveBodyparts(WORK),
             bodyParts: c.body.map((p) => p.type),
-            ttl: c.ticksToLive || 1500
+            ttl: c.ticksToLive || 1500,
+            homeRoom: c.memory.homeRoom || '',
+            targetRoom: c.memory.targetRoom || ''
         }));
 
         const upgraderWorkParts = _.sum(

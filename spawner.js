@@ -233,25 +233,53 @@ const spawner = {
         const serverLogistics = hasActiveServerPlan()
             ? (Memory.serverLogistics && Memory.serverLogistics[room.name])
             : null;
-        if (serverLogistics) {
-            const haulRoutes = serverLogistics.haulRoutes || [];
-            for (const route of haulRoutes) {
+        {
+            const routeCounts = {};
+            const serverRoutes = serverLogistics && Array.isArray(serverLogistics.haulRoutes)
+                ? serverLogistics.haulRoutes
+                : [];
+            const manualRoutes = Memory.manualEnergyRoutes &&
+                Array.isArray(Memory.manualEnergyRoutes[room.name])
+                    ? Memory.manualEnergyRoutes[room.name]
+                    : [];
+            const manualTargets = new Set(
+                manualRoutes.filter((route) => route && route.targetRoom).map((route) => route.targetRoom)
+            );
+            for (const route of serverRoutes.concat(manualRoutes)) {
+                if (!route || !route.targetRoom || !Number.isFinite(Number(route.count))) continue;
+                routeCounts[route.targetRoom] = Math.max(
+                    routeCounts[route.targetRoom] || 0,
+                    Math.max(0, Math.floor(Number(route.count)))
+                );
+            }
+
+            for (const targetRoom of Object.keys(routeCounts)) {
+                const count = routeCounts[targetRoom];
                 let activeHaulers = 0;
                 for (const name in Game.creeps) {
                     const c = Game.creeps[name];
-                    if (c.memory.role === 'inter_hauler' && c.memory.targetRoom === route.targetRoom && isHealthyCreep(c)) {
+                    if (
+                        c.memory.role === 'inter_hauler' &&
+                        c.memory.targetRoom === targetRoom &&
+                        c.memory.homeRoom === room.name &&
+                        isHealthyCreep(c)
+                    ) {
                         activeHaulers += 1;
                     }
                 }
                 const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy, false);
                 const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
-                if (activeHaulers < route.count && energy >= haulerCap) {
-                    creepbuilder.run('inter_hauler', spendBudget, spawn, { targetRoom: route.targetRoom, homeRoom: room.name });
+                if (activeHaulers < count && energy >= haulerCap) {
+                    creepbuilder.run('inter_hauler', spendBudget, spawn, {
+                        targetRoom,
+                        homeRoom: room.name,
+                        manualEnergyRoute: manualTargets.has(targetRoom)
+                    });
                     return;
                 }
             }
 
-            const defenseDispatches = serverLogistics.defenseDispatches || [];
+            const defenseDispatches = serverLogistics && serverLogistics.defenseDispatches || [];
             for (const def of defenseDispatches) {
                 let activeReinforcements = 0;
                 for (const name in Game.creeps) {

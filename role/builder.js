@@ -16,7 +16,7 @@ const roleBuilder = {
             return;
         }
 
-        const targetRoom = creep.memory.targetRoom;
+        const targetRoom = creep.memory.targetRoom || creep.memory.homeRoom;
         if (targetRoom && creep.room.name !== targetRoom) {
             creep.moveTo(new RoomPosition(25, 25, targetRoom), {
                 range: 20,
@@ -106,6 +106,16 @@ const roleBuilder = {
         }
 
         const allStructures = roomCache.get(room, FIND_STRUCTURES);
+        const availableLinks = allStructures.filter(
+            (s) => s.structureType === STRUCTURE_LINK && (s.store[RESOURCE_ENERGY] || 0) > 0
+        );
+        const nearestLink = creep.pos.findClosestByRange(availableLinks);
+        if (nearestLink) {
+            if (creep.withdraw(nearestLink, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                creep.moveTo(nearestLink, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
+            }
+            return;
+        }
         const nearStore = allStructures.find(
             (s) =>
                 (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_STORAGE) &&
