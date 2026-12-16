@@ -104,7 +104,35 @@ const roleRemoteMiner = {
                     return;
                 }
             }
-        } else if (creep.store[RESOURCE_ENERGY] >= 20 && creep.getActiveBodyparts(WORK) > 0) {
+        }
+
+        const storedEnergy = creep.store[RESOURCE_ENERGY] || 0;
+        const hasEnergyCapacity = creep.store.getCapacity(RESOURCE_ENERGY) > 0;
+        const isFull = hasEnergyCapacity && creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0;
+        const adjacentStores = hasEnergyCapacity
+            ? creep.pos.findInRange(FIND_STRUCTURES, 1, {
+                filter: (s) =>
+                    (s.structureType === STRUCTURE_LINK ||
+                        s.structureType === STRUCTURE_CONTAINER ||
+                        s.structureType === STRUCTURE_STORAGE) &&
+                    s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+            })
+            : [];
+        adjacentStores.sort((a, b) => {
+            if (a.structureType === STRUCTURE_LINK && b.structureType !== STRUCTURE_LINK) return -1;
+            if (b.structureType === STRUCTURE_LINK && a.structureType !== STRUCTURE_LINK) return 1;
+            return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
+        });
+        const adjacentStore = adjacentStores[0] || null;
+
+        if (isFull && adjacentStore) {
+            if (creep.transfer(adjacentStore, RESOURCE_ENERGY) === OK) {
+                creep.harvest(source);
+                return;
+            }
+        }
+
+        if (!container && storedEnergy >= 20 && creep.getActiveBodyparts(WORK) > 0) {
             // Build or place a container directly under the miner's feet if none exists nearby
             const site = creep.pos.findInRange(FIND_CONSTRUCTION_SITES, 1, {
                 filter: (s) => s.structureType === STRUCTURE_CONTAINER
@@ -116,6 +144,30 @@ const roleRemoteMiner = {
             }
             if (creep.room.find(FIND_CONSTRUCTION_SITES).length < 5) {
                 creep.pos.createConstructionSite(STRUCTURE_CONTAINER);
+            }
+        }
+
+        if (isFull && !adjacentStore && storedEnergy > 0 && creep.getActiveBodyparts(WORK) > 0) {
+            const flows = Memory.flows || {};
+
+            if (flows.building !== false) {
+                const sitesInRange = creep.pos.findInRange(FIND_CONSTRUCTION_SITES, 3);
+                const nonRoadSites = sitesInRange.filter((s) => s.structureType !== STRUCTURE_ROAD);
+                const site = (nonRoadSites.length > 0 ? nonRoadSites : sitesInRange).at(0);
+                if (site && creep.build(site) === OK) {
+                    return;
+                }
+            }
+
+            const controller = creep.room.controller;
+            if (
+                flows.upgrading !== false &&
+                controller &&
+                controller.my &&
+                creep.pos.inRangeTo(controller, 3) &&
+                creep.upgradeController(controller) === OK
+            ) {
+                return;
             }
         }
 

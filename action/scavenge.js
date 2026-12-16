@@ -37,7 +37,7 @@ const ActionScavenge = {
         };
 
         let target = creep.memory.scavengeId ? Game.getObjectById(creep.memory.scavengeId) : null;
-        target = select.validateExistingTarget(creep, target, context);
+        target = select.validateExistingTarget(creep, target, context, reserve);
 
         if (!target) {
             target = select.pickNewTarget(creep, minAmount, reserve, context);

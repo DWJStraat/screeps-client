@@ -50,6 +50,7 @@ const roleInterHauler = {
 
             const room = creep.room;
             const myStructures = roomCache.get(room, FIND_MY_STRUCTURES);
+            const sources = roomCache.get(room, FIND_SOURCES);
 
             // Avoid cycling energy directly from one link into another.
             const nearestLink = creep.memory.loadedFromLink
@@ -86,7 +87,11 @@ const roleInterHauler = {
             // 3. Otherwise fill any Container or hand off directly to Pioneer Harvesters/Builders
             if (!dropoff) {
                 const containers = roomCache.get(room, FIND_STRUCTURES).filter(
-                    (s) => s.structureType === STRUCTURE_CONTAINER && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                    (s) =>
+                        s.structureType === STRUCTURE_CONTAINER &&
+                        s.store.getFreeCapacity(RESOURCE_ENERGY) > 0 &&
+                        (!creep.memory.loadedFromLink ||
+                            !sources.some((source) => s.pos.inRangeTo(source, 2)))
                 );
                 if (containers.length > 0) {
                     dropoff = creep.pos.findClosestByRange(containers) || containers[0];

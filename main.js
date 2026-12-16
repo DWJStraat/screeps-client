@@ -51,6 +51,21 @@ function cleanupMemory() {
     }
 }
 
+function pickUpEnergyUnderfoot(creep) {
+    if (
+        creep.getActiveBodyparts(CARRY) === 0 ||
+        creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0
+    ) {
+        return false;
+    }
+
+    const drop = creep.pos.lookFor(LOOK_RESOURCES)
+        .filter((resource) => resource.resourceType === RESOURCE_ENERGY && resource.amount > 0)
+        .sort((a, b) => b.amount - a.amount)[0];
+
+    return Boolean(drop && creep.pickup(drop) === OK);
+}
+
 /**
  * Execute role logic for all active creeps and handle room traffic anti-deadlocks.
  */
@@ -90,14 +105,20 @@ function runCreeps() {
         const roleName = creep.memory.role;
         const roleModule = roles[roleName];
 
-        if (roleModule && typeof roleModule.run === 'function') {
-            try {
-                roleModule.run(creep);
-            } catch (err) {
-                console.error(`[Error] Creep ${name} (${roleName}):`, err.stack || err.message);
+        if (!pickUpEnergyUnderfoot(creep)) {
+            if (roleModule && typeof roleModule.run === 'function') {
+                try {
+                    roleModule.run(creep);
+                } catch (err) {
+                    console.error(`[Error] Creep ${name} (${roleName}):`, err.stack || err.message);
+                }
+            } else if (typeof creep.memory.role === 'undefined') {
+                creep.memory.role = 'harvester';
             }
-        } else if (typeof creep.memory.role === 'undefined') {
-            creep.memory.role = 'harvester';
+        }
+
+        if (roadManager && typeof roadManager.recordTraffic === 'function') {
+            roadManager.recordTraffic(creep);
         }
     }
 

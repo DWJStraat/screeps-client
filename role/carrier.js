@@ -84,9 +84,12 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
             let target = creep.memory.deliveryTargetId ? Game.getObjectById(creep.memory.deliveryTargetId) : null;
             if (target) {
                 const targetFree = target.store ? target.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
+                const isSourceStorage = target.structureType === STRUCTURE_CONTAINER &&
+                    sources.some((source) => target.pos.inRangeTo(source, 2));
                 if (
                     targetFree === 0 ||
-                    (creep.memory.loadedFromLink && target.structureType === STRUCTURE_LINK)
+                    (creep.memory.loadedFromLink &&
+                        (target.structureType === STRUCTURE_LINK || isSourceStorage))
                 ) {
                     target = null;
                     delete creep.memory.deliveryTargetId;
@@ -145,8 +148,11 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
 
                     if (room.controller) {
                         for (const s of allStructures) {
+                            const isSourceStorage = s.structureType === STRUCTURE_CONTAINER &&
+                                sources.some((source) => s.pos.inRangeTo(source, 2));
                             if (
-                                (s.structureType === STRUCTURE_CONTAINER ||
+                                ((s.structureType === STRUCTURE_CONTAINER &&
+                                  (!creep.memory.loadedFromLink || !isSourceStorage)) ||
                                  (s.structureType === STRUCTURE_LINK && !creep.memory.loadedFromLink)) &&
                                 s.pos.inRangeTo(room.controller, 3) &&
                                 s.store.getFreeCapacity(RESOURCE_ENERGY) > 0

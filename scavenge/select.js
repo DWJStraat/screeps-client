@@ -1,7 +1,7 @@
 const query = require('./scavenge.query');
 
 const ScavengeSelect = {
-    validateExistingTarget(creep, target, context) {
+    validateExistingTarget(creep, target, context, reserve) {
         if (!target) return null;
 
         const isCarrier = creep.memory.role === 'carrier';
@@ -9,13 +9,34 @@ const ScavengeSelect = {
         const isStorage = target.structureType === STRUCTURE_STORAGE;
         const isCreepTarget = target instanceof Creep;
         const isValidMiner = isCreepTarget && target.memory.role === 'static_miner';
+        const targetEnergy = query.getAvailableEnergy(target);
+        const targetDistance = Math.max(1, creep.pos.getRangeTo(target));
+        const reservedIds = query.getReservedIds(creep.id, reserve);
+        const hasBetterLooseTarget =
+            !isContainer &&
+            !isStorage &&
+            !isCreepTarget &&
+            context.looseCandidates.some((candidate) => {
+                if (
+                    candidate.id === target.id ||
+                    (reserve && reservedIds.has(candidate.id)) ||
+                    query.isBlockedByHostileRampart(candidate)
+                ) {
+                    return false;
+                }
+
+                const energy = query.getAvailableEnergy(candidate);
+                const distance = Math.max(1, creep.pos.getRangeTo(candidate));
+                return energy > targetEnergy || (energy === targetEnergy && distance < targetDistance);
+            });
 
         const invalid =
-            query.getAvailableEnergy(target) === 0 ||
+            targetEnergy === 0 ||
             (!isCarrier && (isContainer || isStorage || isCreepTarget)) ||
             (isCreepTarget && !isValidMiner) ||
             (isValidMiner && (context.looseCandidates.length > 0 || context.sourceContainers.length > 0)) ||
-            ((isContainer || isStorage) && context.looseCandidates.length > 0);
+            ((isContainer || isStorage) && context.looseCandidates.length > 0) ||
+            hasBetterLooseTarget;
 
         if (invalid) {
             delete creep.memory.scavengeId;
@@ -27,7 +48,8 @@ const ScavengeSelect = {
 
     scoreBestCandidate(creep, pool, minAmount, reservedIds, reserve) {
         let best = null;
-        let bestScore = -1;
+        let bestEnergy = -1;
+        let bestDistance = Infinity;
 
         for (const candidate of pool) {
             if (reserve && reservedIds.has(candidate.id)) {
@@ -44,10 +66,9 @@ const ScavengeSelect = {
             }
 
             const distance = Math.max(1, creep.pos.getRangeTo(candidate));
-            const score = totalEnergy / distance;
-
-            if (score > bestScore) {
-                bestScore = score;
+            if (totalEnergy > bestEnergy || (totalEnergy === bestEnergy && distance < bestDistance)) {
+                bestEnergy = totalEnergy;
+                bestDistance = distance;
                 best = candidate;
             }
         }
