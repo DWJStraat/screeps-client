@@ -43,23 +43,20 @@ function processManualTerminalOrders(room) {
         order.amount <= 0 ||
         order.toRoom === room.name
     ) {
-        console.log(`[TERMINAL] Discarded invalid manual transfer from ${room.name}`);
+        console.error(`[TERMINAL] Discarded invalid manual transfer from ${room.name}`);
         orders.splice(orderIndex, 1);
         return true;
     }
 
     const result = terminal.send(order.resourceType, order.amount, order.toRoom);
     if (result === OK) {
-        console.log(
-            `[TERMINAL] Sent ${order.amount} ${order.resourceType} from ${room.name} to ${order.toRoom}`
-        );
         orders.splice(orderIndex, 1);
     } else if (
         result !== ERR_TIRED &&
         result !== ERR_NOT_ENOUGH_RESOURCES &&
         result !== ERR_FULL
     ) {
-        console.log(
+        console.error(
             `[TERMINAL] Manual transfer failed (${result}): ${room.name} to ${order.toRoom}`
         );
         orders.splice(orderIndex, 1);

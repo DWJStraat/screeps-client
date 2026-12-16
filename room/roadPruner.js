@@ -44,7 +44,6 @@ const RoomRoadPruner = {
             if (wasUsedThisTick) {
                 record.lastUsedTick = Game.time;
             } else if ((Game.time - record.lastUsedTick) >= STALE_ROAD_TICKS) {
-                console.log(`[CLEANUP] Removing unused road site ${siteId} in ${site.pos.roomName} [${site.pos.x},${site.pos.y}] (idle ${Game.time - record.lastUsedTick}t)`);
                 site.remove();
                 delete Memory.roadSiteUsage[siteId];
             }

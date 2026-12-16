@@ -47,7 +47,6 @@ function cleanupMemory() {
     for (const name in Memory.creeps) {
         if (!Game.creeps[name]) {
             delete Memory.creeps[name];
-            console.log(`[Memory Cleanup] Cleared memory for deceased creep: ${name}`);
         }
     }
 }

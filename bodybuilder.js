@@ -7,7 +7,6 @@ var Bodybuilder = {
             'MOVE' : 50,
             'ATTACK' : 80
         }
-        console.log('memory:' + Memory.used_energy)
         if (Memory.used_energy === 0){
             Memory.body_parts = [];
         }
