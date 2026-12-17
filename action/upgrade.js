@@ -1,4 +1,4 @@
-const path = require('./laypath');
+const path = require('action.laypath');
 
 var actionUpgrade = {
     run: function(creep) {

@@ -1,7 +1,7 @@
-const deposit = require('./action.deposit');
-const traffic = require('./room.traffic');
-const relay = require('./action.relay');
-const query = require('./scavenge.query');
+const deposit = require('action.deposit');
+const traffic = require('room.traffic');
+const relay = require('action.relay');
+const query = require('scavenge.query');
 
 const CarrierStockpile = {
     needsPrimaryDeposit(room, allowTowers) {

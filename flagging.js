@@ -1,5 +1,5 @@
-const traffic = require('./room.traffic');
-const query = require('./scavenge.query');
+const traffic = require('room.traffic');
+const query = require('scavenge.query');
 
 const Flagging = {
     run(creep, reserve = Memory.reserveEnergy !== false) {

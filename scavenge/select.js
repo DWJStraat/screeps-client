@@ -1,4 +1,4 @@
-const query = require('./scavenge.query');
+const query = require('scavenge.query');
 
 const ScavengeSelect = {
     validateExistingTarget(creep, target, context, reserve) {

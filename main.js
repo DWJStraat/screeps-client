@@ -2,46 +2,45 @@
  * main.js - Screeps Client Main Loop
  * 
  * Strategy:
- * - Explicit Telemetry Import: Requires './stats.js' directly to prevent directory module collision with ./stats/.
+ * - Uses Screeps module names to load scripts across the client module tree.
  * - Memory Cleanup: Clears deceased creep memory every 20 ticks.
  * - Staggered Planners: Uses room-name hash offsets to prevent periodic planners from triggering on the exact same tick.
  * - Telemetry & Profiling: Invokes stats.run() at tick end and offers optional CPU profiling via Memory.profileCpu.
  */
 
-// Import telemetry collector explicitly with .js extension to avoid directory resolution collision with ./stats/
-const stats = require('./stats.js');
+const stats = require('stats');
 
 // Import modular game managers
-const spawner = require('./spawner');
-const roadManager = require('./road_manager');
-const buildExecutor = require('./room/buildExecutor');
-const trafficManager = require('./room/traffic');
-const structureManager = require('./room/structureManager');
-const miningManager = require('./room/miningManager');
-const linkManager = require('./room/linkManager');
-const energyRelay = require('./action/relay');
+const spawner = require('spawner');
+const roadManager = require('road_manager');
+const buildExecutor = require('room.buildExecutor');
+const trafficManager = require('room.traffic');
+const structureManager = require('room.structureManager');
+const miningManager = require('room.miningManager');
+const linkManager = require('room.linkManager');
+const energyRelay = require('action.relay');
 
 const ENERGY_RELAY_TRACKED_ROLES = new Set(['harvester', 'remote_miner', 'static_miner']);
 
 // Creep role dictionary mapping
 const roles = {
-    harvester: require('./role/harvester'),
-    upgrader: require('./role/upgrader'),
-    builder: require('./role/builder'),
-    carrier: require('./role/carrier'),
-    inter_hauler: require('./role/inter_hauler'),
-    static_miner: require('./role/static_miner'),
-    mineral_miner: require('./role/mineral_miner'),
-    guard: require('./role/guard'),
-    conquer: require('./role/conquer'),
-    attacker: require('./role/attacker'),
-    hunter: require('./role/hunter'),
-    thief: require('./role/thief'),
-    tank: require('./role/tank'),
-    reserver: require('./role/reserver'),
-    scout: require('./role/scout'),
-    remote_miner: require('./role/remote_miner'),
-    remote_carrier: require('./role/remote_carrier')
+    harvester: require('role.harvester'),
+    upgrader: require('role.upgrader'),
+    builder: require('role.builder'),
+    carrier: require('role.carrier'),
+    inter_hauler: require('role.inter_hauler'),
+    static_miner: require('role.static_miner'),
+    mineral_miner: require('role.mineral_miner'),
+    guard: require('role.guard'),
+    conquer: require('role.conquer'),
+    attacker: require('role.attacker'),
+    hunter: require('role.hunter'),
+    thief: require('role.thief'),
+    tank: require('role.tank'),
+    reserver: require('role.reserver'),
+    scout: require('role.scout'),
+    remote_miner: require('role.remote_miner'),
+    remote_carrier: require('role.remote_carrier')
 };
 
 /**

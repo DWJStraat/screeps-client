@@ -1,6 +1,6 @@
-const traffic = require('./room.traffic');
-const relay = require('./action.relay');
-const path = require('./action.laypath');
+const traffic = require('room.traffic');
+const relay = require('action.relay');
+const path = require('action.laypath');
 const REFUEL_ROLES = new Set(['upgrader', 'builder']);
 
 const CarrierRefuel = {
@@ -98,7 +98,7 @@ const CarrierRefuel = {
                 reusePath: 3,
                 costCallback: traffic.avoidMiningSpotsCostCallback
             });
-            const path = require('./action.laypath');
+            const path = require('action.laypath');
             return true;
         }
 

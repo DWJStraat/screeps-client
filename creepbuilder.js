@@ -9,7 +9,7 @@ const PART_COSTS = {
     tough: 10
 };
 
-const roomBudget = require('./roomBudget');
+const roomBudget = require('roomBudget');
 
 const PART_ORDER = {
     tough: 0,

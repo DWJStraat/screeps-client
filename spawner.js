@@ -3,7 +3,7 @@ const numbers = require('spawner_numbers');
 const creepbuilder = require('creepbuilder');
 const memory = require('spawn_memory_handler');
 const roomCache = require('room.cache');
-const roomBudget = require('./roomBudget');
+const roomBudget = require('roomBudget');
 
 const TRAVEL_BUFFER_TICKS = 25;
 const MAX_UNIT_ENERGY_SHARE = 0.8;
