@@ -1,4 +1,5 @@
 const roomCache = require('room.cache');
+const energyRepository = require('action.energyRepository');
 
 const PRIORITY_TYPES = Array.of(
     STRUCTURE_SPAWN,
@@ -95,7 +96,15 @@ const roleBuilder = {
             return;
         }
 
-        // Empty store: check nearby drops or stores within 4 tiles
+        // Empty store: draw from the nearest repository by priority, then loose energy
+        const repository = energyRepository.findNearest(creep);
+        if (repository) {
+            if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                creep.moveTo(repository, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
+            }
+            return;
+        }
+
         const drops = roomCache.get(room, FIND_DROPPED_RESOURCES);
         const nearDrop = drops.find(
             (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= 20 && creep.pos.inRangeTo(r, 4)
@@ -103,30 +112,6 @@ const roleBuilder = {
         if (nearDrop) {
             if (creep.pickup(nearDrop) === ERR_NOT_IN_RANGE) {
                 creep.moveTo(nearDrop, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
-            }
-            return;
-        }
-
-        const allStructures = roomCache.get(room, FIND_STRUCTURES);
-        const availableLinks = allStructures.filter(
-            (s) => s.structureType === STRUCTURE_LINK && (s.store[RESOURCE_ENERGY] || 0) > 0
-        );
-        const nearestLink = creep.pos.findClosestByRange(availableLinks);
-        if (nearestLink) {
-            if (creep.withdraw(nearestLink, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                creep.moveTo(nearestLink, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
-            }
-            return;
-        }
-        const nearStore = allStructures.find(
-            (s) =>
-                (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_STORAGE) &&
-                s.store[RESOURCE_ENERGY] >= 50 &&
-                creep.pos.inRangeTo(s, 4)
-        );
-        if (nearStore) {
-            if (creep.withdraw(nearStore, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                creep.moveTo(nearStore, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
             }
             return;
         }
@@ -145,25 +130,6 @@ const roleBuilder = {
                     ignoreCreeps: true,
                     maxRooms: 1
                 });
-            }
-            return;
-        }
-
-        // Failover (0 carriers): gather from Storage, Containers, or Sources
-        if (room.storage && room.storage.store[RESOURCE_ENERGY] > 200) {
-            if (creep.withdraw(room.storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                creep.moveTo(room.storage, { reusePath: 8, ignoreCreeps: true, maxRooms: 1 });
-            }
-            return;
-        }
-
-        const containers = allStructures.filter(
-            (s) => s.structureType === STRUCTURE_CONTAINER && s.store[RESOURCE_ENERGY] > 100
-        );
-        if (containers.length > 0) {
-            const closest = creep.pos.findClosestByRange(containers) || containers.at(0);
-            if (creep.withdraw(closest, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                creep.moveTo(closest, { reusePath: 8, ignoreCreeps: true, maxRooms: 1 });
             }
             return;
         }

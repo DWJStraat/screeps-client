@@ -33,16 +33,16 @@ const RoomLinkManager = {
                     link.store.getFreeCapacity(RESOURCE_ENERGY) >= MIN_LINK_TRANSFER_ENERGY
             ))
             .filter((group) => group.length > 0);
-        const receivers = receiverGroups[0] || links.filter(
-            (link) => link.store.getFreeCapacity(RESOURCE_ENERGY) >= MIN_LINK_TRANSFER_ENERGY
-        );
+        const receivers = receiverGroups[0] || [];
+        if (sourceLinks.length === 0 || receivers.length === 0) return;
         receivers.sort(
             (a, b) =>
                 b.store.getFreeCapacity(RESOURCE_ENERGY) -
                 a.store.getFreeCapacity(RESOURCE_ENERGY)
         );
 
-        const senders = (sourceLinks.length > 0 ? sourceLinks : links)
+        // Keep transfers one-way so receiver links cannot send energy back.
+        const senders = sourceLinks
             .filter(
                 (link) =>
                     link.cooldown === 0 &&

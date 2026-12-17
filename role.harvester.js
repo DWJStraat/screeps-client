@@ -1,5 +1,6 @@
 const relay = require('action.relay');
 const roomCache = require('room.cache');
+const energyRepository = require('action.energyRepository');
 
 function smartMove(creep, target, range, strokeColor) {
     const posKey = `${creep.pos.x},${creep.pos.y}`;
@@ -236,21 +237,10 @@ const roleHarvester = {
         // ============================================================
         // PHASE 2: GATHER ENERGY (Containers / Storage / Links -> Drops -> Sources)
         // ============================================================
-        const allStructures = roomCache.get(room, FIND_STRUCTURES);
-        const energyStores = allStructures.filter((structure) => {
-            const type = structure.structureType;
-            const isEnergyStore =
-                type === STRUCTURE_CONTAINER ||
-                type === STRUCTURE_STORAGE ||
-                type === STRUCTURE_LINK;
-            return isEnergyStore &&
-                (type === STRUCTURE_CONTAINER || structure.my) &&
-                (structure.store[RESOURCE_ENERGY] || 0) > 0;
-        });
-        if (energyStores.length > 0) {
-            const source = creep.pos.findClosestByRange(energyStores);
-            if (creep.withdraw(source, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                smartMove(creep, source, 1, '#00e5ff');
+        const repository = energyRepository.findNearest(creep);
+        if (repository) {
+            if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                smartMove(creep, repository, 1, '#00e5ff');
             }
             return;
         }
