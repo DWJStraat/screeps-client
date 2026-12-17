@@ -70,27 +70,20 @@ function pickUpEnergyUnderfoot(creep) {
     return Boolean(drop && creep.pickup(drop) === OK);
 }
 
-/**
- * Execute role logic for all active creeps and handle room traffic anti-deadlocks.
- */
-function runCreeps() {
-    // Apply server-calculated unit redistribution without per-creep server logic.
-    const creepReassignments = Object.assign(
-        {},
-        Memory.creepReassignments || {},
-        Memory.manualCreepReassignments || {}
-    );
-    for (const name in Game.creeps) {
-        const creep = Game.creeps[name];
-        if (creep.spawning) continue;
+function runCreep(creep, creepReassignments) {
+    const name = creep.name;
+    let roleName = creep.memory.role;
+
+    try {
+        if (creep.spawning) return;
 
         const targetRoom = creepReassignments[name];
         if (targetRoom &&
-            (creep.memory.role === 'harvester' ||
-             creep.memory.role === 'carrier' ||
-             creep.memory.role === 'builder' ||
-             creep.memory.role === 'upgrader' ||
-             creep.memory.role === 'guard')) {
+            (roleName === 'harvester' ||
+             roleName === 'carrier' ||
+             roleName === 'builder' ||
+             roleName === 'upgrader' ||
+             roleName === 'guard')) {
             if (!creep.memory.serverAssignedTarget) {
                 creep.memory.serverOriginalHomeRoom = creep.memory.homeRoom || creep.room.name;
             }
@@ -106,20 +99,23 @@ function runCreeps() {
             delete creep.memory.targetRoom;
         }
 
-        const roleName = creep.memory.role;
-        const roleModule = roles[roleName];
-        let handled = pickUpEnergyUnderfoot(creep);
+        if (typeof roleName === 'undefined') {
+            roleName = 'harvester';
+            creep.memory.role = roleName;
+        }
 
-        if (!handled) {
-            if (roleModule && typeof roleModule.run === 'function') {
-                try {
-                    roleModule.run(creep);
-                } catch (err) {
-                    console.error(`[Error] Creep ${name} (${roleName}):`, err.stack || err.message);
-                }
-            } else if (typeof creep.memory.role === 'undefined') {
-                creep.memory.role = 'harvester';
+        const roleModule = roles[roleName];
+        if (!roleModule || typeof roleModule.run !== 'function') {
+            if (creep.memory.loggedUnknownRole !== roleName) {
+                console.error(`[Error] Creep ${name} has unknown role "${roleName}"`);
+                creep.memory.loggedUnknownRole = roleName;
             }
+            return;
+        }
+        delete creep.memory.loggedUnknownRole;
+
+        if (!pickUpEnergyUnderfoot(creep)) {
+            roleModule.run(creep);
         }
 
         if (ENERGY_RELAY_TRACKED_ROLES.has(roleName)) {
@@ -129,6 +125,23 @@ function runCreeps() {
         if (roadManager && typeof roadManager.recordTraffic === 'function') {
             roadManager.recordTraffic(creep);
         }
+    } catch (err) {
+        console.error(`[Error] Creep ${name} (${roleName || 'unknown'}):`, err.stack || err.message);
+    }
+}
+
+/**
+ * Execute role logic for all active creeps and handle room traffic anti-deadlocks.
+ */
+function runCreeps() {
+    // Apply server-calculated unit redistribution without per-creep server logic.
+    const creepReassignments = Object.assign(
+        {},
+        Memory.creepReassignments || {},
+        Memory.manualCreepReassignments || {}
+    );
+    for (const name in Game.creeps) {
+        runCreep(Game.creeps[name], creepReassignments);
     }
 
     // Run corridor traffic deadlock resolution per room
