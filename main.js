@@ -153,6 +153,25 @@ function runCreeps() {
     }
 }
 
+function runMiningManager(room) {
+    const manager = miningManager && miningManager.default
+        ? miningManager.default
+        : miningManager;
+
+    try {
+        if (typeof manager === 'function') {
+            manager(room);
+        } else if (manager && typeof manager.run === 'function') {
+            manager.run(room);
+        } else if (!Memory.miningManagerExportErrorLogged) {
+            console.error('[Mining Manager] Module export does not provide a run function');
+            Memory.miningManagerExportErrorLogged = true;
+        }
+    } catch (err) {
+        console.error('[Mining Manager Error]:', err.stack || err.message);
+    }
+}
+
 /**
  * Execute room-level spawner production and staggered maintenance planners.
  */
@@ -182,9 +201,8 @@ function runRooms() {
             structureManager.run(room);
         }
 
-        if (miningManager && typeof miningManager.run === 'function' &&
-            (Game.time + roomHash) % 20 === 0) {
-            miningManager.run(room);
+        if ((Game.time + roomHash) % 20 === 0) {
+            runMiningManager(room);
         }
 
         // Execute blueprint / construction planner (every 15 ticks offset)
