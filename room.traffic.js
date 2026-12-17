@@ -19,6 +19,16 @@ const RoomTraffic = {
 
         const swappedThisTick = {};
 
+        const getNextDirection = (creep) => {
+            if (!creep.memory._move || !creep.memory._move.path) return null;
+            const path = Room.deserializePath(creep.memory._move.path);
+            const step = path.find((position) =>
+                position.x !== creep.pos.x || position.y !== creep.pos.y
+            );
+            if (!step || !creep.pos.isNearTo(step.x, step.y)) return null;
+            return creep.pos.getDirectionTo(step.x, step.y);
+        };
+
         for (const creep of myCreeps) {
             if (creep.spawning || creep.fatigue > 0) continue;
             if (swappedThisTick[creep.name]) continue;
@@ -32,16 +42,7 @@ const RoomTraffic = {
             const isBlocked = (creep.memory.stuckTicks || 0) >= 1 || Boolean(creep.memory._move);
             if (!isBlocked) continue;
 
-            // Check the next step in creep.memory._move if available
-            let nextDir = null;
-            if (creep.memory._move && creep.memory._move.path) {
-                const path = Room.deserializePath(creep.memory._move.path);
-                const step = path.find((p) => p.x !== creep.pos.x || p.y !== creep.pos.y);
-                if (step && creep.pos.isNearTo(step.x, step.y)) {
-                    nextDir = creep.pos.getDirectionTo(step.x, step.y);
-                }
-            }
-
+            const nextDir = getNextDirection(creep);
             if (!nextDir) continue;
 
             const offset = this.dirToOffset(nextDir);
@@ -56,12 +57,15 @@ const RoomTraffic = {
                 continue;
             }
 
-            // Perform a clean 2-way tile swap so creeps pass right through each other in 1-tile corridors
             const reverseDir = blocker.pos.getDirectionTo(creep.pos);
+            const blockerNextDir = getNextDirection(blocker);
+            if (blockerNextDir !== reverseDir) continue;
+
+            // Only swap head-on movers to avoid forcing other creeps backward.
             creep.move(nextDir);
             blocker.move(reverseDir);
 
-            // Clear blocker's cached path so it recalculates from its new swapped tile next tick
+            delete creep.memory._move;
             delete blocker.memory._move;
             blocker.memory.stuckTicks = 0;
             creep.memory.stuckTicks = 0;

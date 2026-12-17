@@ -16,7 +16,7 @@ function smartMove(creep, target, range, strokeColor) {
         range,
         visualizePathStyle: { stroke: strokeColor },
         reusePath: isStuck ? 0 : 6,
-        ignoreCreeps: !isStuck,
+        ignoreCreeps: isStuck,
         maxRooms: 1
     });
 }

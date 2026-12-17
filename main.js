@@ -16,6 +16,7 @@ const roadManager = require('road_manager');
 const buildExecutor = require('room.buildExecutor');
 const trafficManager = require('room.traffic');
 const structureManager = require('room.structureManager');
+const towerManager = require('structure.tower');
 const miningManager = require('room.miningManager');
 const linkManager = require('room.linkManager');
 const energyRelay = require('action.relay');
@@ -178,6 +179,10 @@ function runRooms() {
     for (const roomName in Game.rooms) {
         const room = Game.rooms[roomName];
         if (!room.controller || !room.controller.my) continue;
+
+        if (towerManager && typeof towerManager.run === 'function') {
+            towerManager.run(room);
+        }
 
         if (linkManager && typeof linkManager.run === 'function') {
             linkManager.run(room);
