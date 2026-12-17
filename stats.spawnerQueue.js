@@ -18,10 +18,9 @@ const StatsSpawnerQueue = {
         const healthyCreeps = myCreeps.filter((c) => isHealthyCreep(c));
         const healthyByRole = _.countBy(healthyCreeps, (c) => c.memory.role);
 
-        const minerWorkParts = _.sum(
-            healthyCreeps.filter((c) => c.memory.role === 'static_miner'),
-            (c) => c.getActiveBodyparts(WORK)
-        );
+        const productiveMiners = healthyCreeps.filter(
+            (c) => c.memory.role === 'static_miner' && c.getActiveBodyparts(WORK) > 0
+        ).length;
 
         const targetGuards = goals.guard !== undefined
             ? goals.guard
@@ -31,15 +30,25 @@ const StatsSpawnerQueue = {
             ? goals.harvester
             : ((healthyByRole.carrier || 0) === 0 ? 2 : 0);
 
-        const hasCustomMiners = goals.static_miner !== undefined;
-        const targetMinerCount = hasCustomMiners ? goals.static_miner : sourceCount;
-        const targetMinerWork = sourceCount * 5;
+        const sourceLimit = Math.max(0, Math.floor(Number(sourceCount) || 0));
+        const requestedMinerCount = goals.static_miner === undefined
+            ? sourceLimit
+            : Number(goals.static_miner);
+        const targetMinerCount = Math.max(
+            0,
+            Math.min(
+                sourceLimit,
+                Number.isFinite(requestedMinerCount)
+                    ? Math.floor(requestedMinerCount)
+                    : sourceLimit
+            )
+        );
 
         const targetCarriers = flows.carriers === false
             ? 0
             : (goals.carrier !== undefined
                 ? goals.carrier
-                : ((healthyByRole.static_miner || 0) > 0 ? sourceCount * 2 : 0));
+                : (productiveMiners > 0 ? sourceCount * 2 : 0));
 
         const targetUpgraders = flows.upgrading === false
             ? 0
@@ -94,14 +103,12 @@ const StatsSpawnerQueue = {
             }
         }
 
-        const needMoreMiners = flows.mining !== false && (
-            hasCustomMiners
-                ? (healthyByRole.static_miner || 0) < targetMinerCount
-                : (minerWorkParts < targetMinerWork && (healthyByRole.static_miner || 0) < targetMinerCount)
-        );
+        const needMoreMiners =
+            flows.mining !== false &&
+            productiveMiners < targetMinerCount;
 
         if (needMoreMiners) {
-            const deficit = Math.max(1, targetMinerCount - (healthyByRole.static_miner || 0));
+            const deficit = targetMinerCount - productiveMiners;
             for (let i = 0; i < deficit; i++) {
                 autoSpawnQueue.push({
                     priority: 3,

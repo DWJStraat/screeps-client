@@ -42,6 +42,21 @@ function buildScaledBody(pattern, maxEnergy, maxParts = 50) {
     return body;
 }
 
+function buildMiningBody(energyBudget, maxWorkParts, moveParts) {
+    const fixedEnergy = PART_COSTS.carry + (PART_COSTS.move * moveParts);
+    const workParts = Math.min(
+        maxWorkParts,
+        Math.floor((energyBudget - fixedEnergy) / PART_COSTS.work)
+    );
+    if (workParts < 1) return [];
+
+    return [
+        ...new Array(workParts).fill(WORK),
+        CARRY,
+        ...new Array(moveParts).fill(MOVE)
+    ];
+}
+
 const CreepBuilder = {
     run(role, energyBudget, spawn, extraMemory) {
         const customCap = roomBudget.getRoleEnergyCap(role, spawn.room.name);
@@ -75,10 +90,9 @@ const CreepBuilder = {
         if (role === 'scout') {
             body = Array.of(MOVE);
         } else if (role === 'static_miner') {
-            const minerCap = Math.min(effectiveBudget, 600);
-            body = buildScaledBody(patterns.static_miner, minerCap, 7);
+            body = buildMiningBody(Math.min(effectiveBudget, 600), 5, 1);
         } else if (role === 'remote_miner') {
-            body = buildScaledBody(patterns.remote_miner, Math.min(effectiveBudget, 750), 9);
+            body = buildMiningBody(Math.min(effectiveBudget, 750), 5, 2);
         } else if (role === 'reserver') {
             body = buildScaledBody(patterns.reserver, Math.min(effectiveBudget, 1300), 4);
         } else if (role === 'mineral_miner') {

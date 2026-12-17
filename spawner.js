@@ -81,16 +81,15 @@ const spawner = {
             builder: 0,
             mineral_miner: 0
         };
-        let currentMinerWorkParts = 0;
-
         for (const c of roomCache.get(room, FIND_MY_CREEPS)) {
             if (!isHealthyCreep(c)) continue;
             const role = c.memory.role;
-            if (localCounts[role] !== undefined) {
-                localCounts[role] += 1;
-            }
             if (role === 'static_miner') {
-                currentMinerWorkParts += c.getActiveBodyparts(WORK);
+                if (c.getActiveBodyparts(WORK) > 0) {
+                    localCounts.static_miner += 1;
+                }
+            } else if (localCounts[role] !== undefined) {
+                localCounts[role] += 1;
             }
         }
 
@@ -124,10 +123,20 @@ const spawner = {
             (serverRoomQuota && serverRoomQuota.roles) || {}
         );
 
+        const requestedMinerCount = Number(rolesQuota.static_miner);
+        const minerTargetCount = Math.max(
+            0,
+            Math.min(
+                sourceSlots,
+                sources.length,
+                Number.isFinite(requestedMinerCount)
+                    ? Math.floor(requestedMinerCount)
+                    : sources.length
+            )
+        );
         const needStaticMiner =
-            localCounts.static_miner < sourceSlots &&
-            localCounts.static_miner < rolesQuota.static_miner &&
-            currentMinerWorkParts < sources.length * 5;
+            flows.mining !== false &&
+            localCounts.static_miner < minerTargetCount;
 
         const isDefenseEmergency = hostiles.length > 0 && localCounts.guard === 0;
         const isEconomyWipeout = localCounts.harvester === 0 && localCounts.carrier === 0;
