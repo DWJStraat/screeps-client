@@ -24,5 +24,5 @@ const EnergyRepository = {
         return null;
     }
 };
+
 export default EnergyRepository;
-module.exports = EnergyRepository;

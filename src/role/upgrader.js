@@ -1,5 +1,5 @@
 import { get } from '../room/cache';
-import findNearest from '../action/energyRepository';
+import energyRepository from '../action/energyRepository';
 
 const roleUpgrader = {
     run: function(creep) {
@@ -8,13 +8,13 @@ const roleUpgrader = {
             return;
         }
         const assignedRoom = creep.memory.targetRoom || creep.memory.homeRoom;
-if (assignedRoom && creep.room.name !== assignedRoom) {
-    creep.moveTo(new RoomPosition(25, 25, assignedRoom), { range: 20, reusePath: 8 });
-    return;
-}
-if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
-    delete creep.memory.targetRoom;
-}
+        if (assignedRoom && creep.room.name !== assignedRoom) {
+            creep.moveTo(new RoomPosition(25, 25, assignedRoom), { range: 20, reusePath: 8 });
+            return;
+        }
+        if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
+            delete creep.memory.targetRoom;
+        }
 
         const room = creep.room;
         const controller = room.controller;
@@ -44,7 +44,7 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
             return;
         }
 
-        const repository = findNearest.run(creep);
+        const repository = energyRepository.findNearest(creep);
         if (repository) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 creep.moveTo(repository, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });

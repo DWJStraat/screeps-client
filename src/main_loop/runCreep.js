@@ -1,5 +1,5 @@
 import pickUpEnergyUnderfoot from './pickupUnderfoot'
-import recordEnergy from '../action/relay.js'
+import actionRelay from '../action/relay.js'
 import road_manager from '../road_manager.js'
 import roadManager from '../road_manager.js'
 import roles from '../constants'
@@ -61,8 +61,7 @@ function runCreep(creep, creepReassignments) {
         }
 
         if (ENERGY_RELAY_TRACKED_ROLES.has(roleName)) {
-            // @ts-ignore
-            recordEnergy(creep);
+            actionRelay.recordEnergy(creep);
         }
 
         if (roadManager && typeof road_manager.recordTraffic === 'function') {
@@ -74,4 +73,3 @@ function runCreep(creep, creepReassignments) {
     }
 }
 export default runCreep;
-module.exports = runCreep;

@@ -1,5 +1,5 @@
 import { get } from '../room/cache';
-import EnergyRepository from '../action/energyRepository';
+import energyRepository from '../action/energyRepository';
 
 const PRIORITY_TYPES = Array.of(
     STRUCTURE_SPAWN,
@@ -99,13 +99,14 @@ const roleBuilder = {
         }
 
         // Empty store: draw from the nearest repository by priority, then loose energy
-        const repository = EnergyRepository.findNearest(creep);
+        const repository = energyRepository.findNearest(creep);
         if (repository) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 creep.moveTo(repository, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
             }
             return;
         }
+
 
         const drops = get(room, FIND_DROPPED_RESOURCES);
         const nearDrop = drops.find(

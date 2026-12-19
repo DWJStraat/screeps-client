@@ -1,6 +1,6 @@
 import { transferWithTrace, run as _run } from '../action/relay';
 import { get } from '../room/cache';
-import findNearest from '../action/energyRepository';
+import energyRepository from '../action/energyRepository';
 
 function smartMove(creep, target, range, strokeColor) {
     const posKey = `${creep.pos.x},${creep.pos.y}`;
@@ -240,7 +240,8 @@ const roleHarvester = {
         // ============================================================
         // PHASE 2: GATHER ENERGY (Containers / Storage / Links -> Drops -> Sources)
         // ============================================================
-        const repository = findNearest.run(creep);
+        const repository = energyRepository.findNearest(creep);
+
         if (repository) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 smartMove(creep, repository, 1, '#00e5ff');
