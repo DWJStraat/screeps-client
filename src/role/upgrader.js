@@ -1,5 +1,5 @@
-import { get } from 'room.cache';
-import { findNearest } from 'action.energyRepository';
+import { get } from '../room/cache';
+import findNearest from '../action/energyRepository';
 
 const roleUpgrader = {
     run: function(creep) {
@@ -44,7 +44,7 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
             return;
         }
 
-        const repository = findNearest(creep);
+        const repository = findNearest.run(creep);
         if (repository) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 creep.moveTo(repository, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });

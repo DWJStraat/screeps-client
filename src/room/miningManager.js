@@ -1,4 +1,8 @@
+// @ts-nocheck
 const RoomMiningManager = {
+    /**
+     * @param {Room} room
+     */
     run(room) {
         if (!room || !room.controller || !room.controller.my) {
             return;
@@ -35,7 +39,9 @@ const RoomMiningManager = {
         const unassignedMiners = new Array(0);
 
         for (const slot of slots) {
+            // @ts-ignore
             workPerSource[slot.sourceId] = 0;
+            // @ts-ignore
             minersPerSource[slot.sourceId] = 0;
         }
 
@@ -46,12 +52,36 @@ const RoomMiningManager = {
 
             // Validate existing assignment still matches a valid cached slot and isn't double-booked
             const validSlot = slotKey
-                ? slots.find((s) => s.sourceId === srcId && `${s.x},${s.y}` === slotKey)
+                ? slots.find((/** @type {{ sourceId: any; x: any; y: any; }} */ s) => s.sourceId === srcId && `${s.x},${s.y}` === slotKey)
                 : null;
-
+        
+            try {
+                // @ts-ignore
+                if (validSlot && !occupiedSlots[slotKey]) {
+                    // @ts-ignore
+                    occupiedSlots[slotKey] = miner.name;
+                    // @ts-ignore
+                    workPerSource[srcId] = (workPerSource[srcId] || 0) + miner.getActiveBodyparts(WORK);
+                    // @ts-ignore
+                    minersPerSource[srcId] = (minersPerSource[srcId] || 0) + 1;
+                } else {
+                    // Clear invalid/duplicate assignment so it gets cleanly reassigned below
+                    delete miner.memory.sourceId;
+                    delete miner.memory.miningSpot;
+                    delete miner.memory.arrived;
+                    unassignedMiners.push(miner);
+                }
+            } catch (e) {
+                console.log(`Error processing miner ${miner.name} in room ${room.name}:`, e);
+                delete miner.memory.sourceId;
+            }
+            // @ts-ignore
             if (validSlot && !occupiedSlots[slotKey]) {
+                // @ts-ignore
                 occupiedSlots[slotKey] = miner.name;
+                // @ts-ignore
                 workPerSource[srcId] = (workPerSource[srcId] || 0) + miner.getActiveBodyparts(WORK);
+                // @ts-ignore
                 minersPerSource[srcId] = (minersPerSource[srcId] || 0) + 1;
             } else {
                 // Clear invalid/duplicate assignment so it gets cleanly reassigned below
@@ -73,10 +103,12 @@ const RoomMiningManager = {
 
             for (const slot of slots) {
                 const key = `${slot.x},${slot.y}`;
+                // @ts-ignore
                 if (occupiedSlots[key]) {
                     continue;
                 }
 
+                // @ts-ignore
                 const currentWork = workPerSource[slot.sourceId] || 0;
                 const currentCount = minersPerSource[slot.sourceId] || 0;
                 const dist = Math.abs(miner.pos.x - slot.x) + Math.abs(miner.pos.y - slot.y);

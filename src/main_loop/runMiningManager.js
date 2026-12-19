@@ -9,11 +9,11 @@ function runMiningManager(room) {
         } else if (manager && typeof manager.run === 'function') {
             manager.run(room);
         } else if (!Memory.miningManagerExportErrorLogged) {
-            console.error('[Mining Manager] Module export does not provide a run function');
+            console.log('[Mining Manager] Module export does not provide a run function');
             Memory.miningManagerExportErrorLogged = true;
         }
     } catch (err) {
-        console.error('[Mining Manager Error]:', err.stack || err.message);
+        console.log('[Mining Manager Error]:', err.stack || err.message);
     }
 }
 module.exports=runMiningManager

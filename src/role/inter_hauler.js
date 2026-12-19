@@ -1,5 +1,5 @@
-import { transferWithTrace } from 'action.relay';
-import { get } from 'room.cache';
+import { transferWithTrace } from '../action/relay';
+import { get } from '../room/cache';
 
 const roleInterHauler = {
     run: function(creep) {

@@ -3,6 +3,7 @@ import queueBuilder from './spawnerQueue';
 import transferTracker from './transfers'
 import buildTerrainString from './buildTerrainString'
 import toBase64 from './toBase64';
+import collectShardRooms from './collectShardRooms';
 
     
 const Stats = {
@@ -120,5 +121,5 @@ const Stats = {
         }
     }
 };
-
+export default Stats;
 module.exports = Stats;

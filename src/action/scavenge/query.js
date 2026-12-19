@@ -12,7 +12,9 @@ const ScavengeQuery = {
 
         for (const name in Game.creeps) {
             const other = Game.creeps[name];
+            // @ts-ignore
             if (other.id !== excludeCreepId && other.memory.scavengeId) {
+                // @ts-ignore
                 reservedIds.add(other.memory.scavengeId);
             }
         }

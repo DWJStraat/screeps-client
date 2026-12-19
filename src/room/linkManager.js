@@ -1,4 +1,4 @@
-import { get } from 'room.cache';
+import { get } from './cache';
 
 const MIN_LINK_TRANSFER_ENERGY = 400;
 

@@ -25,7 +25,7 @@ function loop () {
         stats.run();
     } catch (err) {
         // @ts-ignore
-        console.error('[Telemetry Error]:', err.stack || err.message);
+        console.log('[Telemetry Error]:', err.stack || err.message);
     }
 
     // 5. Optional Single-Tick CPU Profiler

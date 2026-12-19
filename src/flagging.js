@@ -1,7 +1,8 @@
-import { hasCarriers } from 'room.traffic';
-import { getReservedIds, getAvailableEnergy, getLooseCandidates, isSourceContainer, getLoadedMiners, hasNeedyWorkers, isBufferContainer } from 'scavenge.query';
+import traffic from './room/traffic.js';
+import query from './action/scavenge';
 
 const Flagging = {
+    // @ts-ignore
     run(creep, reserve = Memory.reserveEnergy !== false) {
         const stores = creep.room.find(FIND_STRUCTURES, {
             filter: (structure) => {
@@ -14,7 +15,7 @@ const Flagging = {
         });
 
         const enemies = creep.room.find(FIND_HOSTILE_CREEPS);
-        const roomHasCarriers = hasCarriers(creep.room);
+        const roomHasCarriers = traffic.hasCarriers(creep.room);
 
         if (creep.memory.role === 'harvester') {
             const currentEnergy = creep.store[RESOURCE_ENERGY];
@@ -70,27 +71,27 @@ const Flagging = {
         }
 
         if (creep.memory.role === 'carrier') {
-            const reservedIds = getReservedIds(creep.id, reserve);
+            const reservedIds = query.getReservedIds(creep.id, reserve);
             const isAvailable = (id) => !reserve || !reservedIds.has(id);
 
             const myTarget = creep.memory.scavengeId ? Game.getObjectById(creep.memory.scavengeId) : null;
-            const myTargetHasEnergy = reserve && myTarget && getAvailableEnergy(myTarget) > 0;
+            const myTargetHasEnergy = reserve && myTarget && query.getAvailableEnergy(myTarget) > 0;
 
-            const looseTargets = getLooseCandidates(creep.room, 1).filter((c) => isAvailable(c.id));
+            const looseTargets = query.getLooseCandidates(creep.room, 1).filter((c) => isAvailable(c.id));
             const sourceContainerTargets = creep.room.find(FIND_STRUCTURES, {
-                filter: (s) => isSourceContainer(s) && s.store[RESOURCE_ENERGY] > 0 && isAvailable(s.id)
+                filter: (s) => query.isSourceContainer(s) && s.store[RESOURCE_ENERGY] > 0 && isAvailable(s.id)
             });
-            const minerTargets = getLoadedMiners(creep.room, 1).filter((m) => isAvailable(m.id));
+            const minerTargets = query.getLoadedMiners(creep.room, 1).filter((m) => isAvailable(m.id));
 
             const sourcesDepleted = creep.room.find(FIND_SOURCES_ACTIVE).length === 0;
             const canDrawFromReserve =
-                (sourcesDepleted && (stores.length > 0 || hasNeedyWorkers(creep.room))) ||
+                (sourcesDepleted && (stores.length > 0 || query.hasNeedyWorkers(creep.room))) ||
                 stores.length > 0;
 
             const hasReserveEnergy = canDrawFromReserve && (
                 (creep.room.storage && creep.room.storage.store[RESOURCE_ENERGY] > 0) ||
                 creep.room.find(FIND_STRUCTURES, {
-                    filter: (s) => isBufferContainer(s) && s.store[RESOURCE_ENERGY] > 0 && isAvailable(s.id)
+                    filter: (s) => query.isBufferContainer(s) && s.store[RESOURCE_ENERGY] > 0 && isAvailable(s.id)
                 }).length > 0
             );
 

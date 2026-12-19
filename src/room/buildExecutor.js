@@ -1,4 +1,4 @@
-import { get } from 'room.cache';
+import { get } from './cache';
 
 const STRUCTURE_MAP = {
     container: STRUCTURE_CONTAINER,

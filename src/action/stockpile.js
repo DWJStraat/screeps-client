@@ -1,7 +1,7 @@
-import deposit from 'deposit';
+import deposit from './deposit';
 import traffic from "../room/traffic";
-import relay from "relay";
-import query from "../scavenge/query";
+import relay from "./relay";
+import query from "./scavenge";
 
 const CarrierStockpile = {
     needsPrimaryDeposit(room, allowTowers) {

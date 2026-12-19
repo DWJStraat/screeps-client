@@ -1,4 +1,4 @@
-import { get } from 'room.cache';
+import { get } from '../room/cache';
 
 function isDepositTarget(structure) {
     return structure.structureType === STRUCTURE_TERMINAL ||
@@ -34,6 +34,7 @@ const roleMineralMiner = {
             let target = creep.memory.depositId
                 ? Game.getObjectById(creep.memory.depositId)
                 : null;
+            // @ts-ignore
             if (!target || !isDepositTarget(target) || target.store.getFreeCapacity(resource) <= 0) {
                 target = get(creep.room, FIND_STRUCTURES)
                     .filter((structure) =>

@@ -1,6 +1,6 @@
-import { transferWithTrace, run as _run } from 'action.relay';
-import { get } from 'room.cache';
-import { findNearest } from 'action.energyRepository';
+import { transferWithTrace, run as _run } from '../action/relay';
+import { get } from '../room/cache';
+import findNearest from '../action/energyRepository';
 
 function smartMove(creep, target, range, strokeColor) {
     const posKey = `${creep.pos.x},${creep.pos.y}`;
@@ -168,6 +168,7 @@ const roleHarvester = {
                 return;
             }
 
+            // @ts-ignore
             if (flows.towers !== false) {
                 const towers = myStructures.filter(
                     (s) =>
@@ -184,6 +185,7 @@ const roleHarvester = {
                 }
             }
 
+            // @ts-ignore
             if ((isPioneer || flows.building !== false) && allSites.length > 0) {
                 const nonRoads = allSites.filter((s) => s.structureType !== STRUCTURE_ROAD);
                 const pool = nonRoads.length > 0 ? nonRoads : allSites;
@@ -204,6 +206,7 @@ const roleHarvester = {
                 return;
             }
 
+            // @ts-ignore
             if ((isPioneer || flows.upgrading !== false) && ctrl && ctrl.my) {
                 if (creep.upgradeController(ctrl) === ERR_NOT_IN_RANGE) {
                     smartMove(creep, ctrl, 3, '#00e5ff');
@@ -237,7 +240,7 @@ const roleHarvester = {
         // ============================================================
         // PHASE 2: GATHER ENERGY (Containers / Storage / Links -> Drops -> Sources)
         // ============================================================
-        const repository = findNearest(creep);
+        const repository = findNearest.run(creep);
         if (repository) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 smartMove(creep, repository, 1, '#00e5ff');

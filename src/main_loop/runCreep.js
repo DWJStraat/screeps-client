@@ -2,26 +2,8 @@ import pickUpEnergyUnderfoot from './pickupUnderfoot'
 import recordEnergy from '../action/relay.js'
 import road_manager from '../road_manager.js'
 import roadManager from '../road_manager.js'
+import roles from '../constants'
 
-const roles = {
-    harvester: require('../role/harvester'),
-    upgrader: require('../role/upgrader'),
-    builder: require('../role/builder'),
-    carrier: require('../role/carrier'),
-    inter_hauler: require('../role/inter_hauler'),
-    static_miner: require('../role/static_miner'),
-    mineral_miner: require('../role/mineral_miner'),
-    guard: require('../role/guard'),
-    conquer: require('../role/conquer'),
-    attacker: require('../role/attacker'),
-    hunter: require('../role/hunter'),
-    thief: require('../role/thief'),
-    tank: require('../role/tank'),
-    reserver: require('../role/reserver'),
-    scout: require('../role/scout'),
-    remote_miner: require('../role/remote_miner'),
-    remote_carrier: require('../role/remote_carrier')
-};
 
 const ENERGY_RELAY_TRACKED_ROLES = new Set(['harvester', 'remote_miner', 'static_miner']);
 
@@ -67,7 +49,7 @@ function runCreep(creep, creepReassignments) {
         const roleModule = roles[roleName];
         if (!roleModule || typeof roleModule.run !== 'function') {
             if (creep.memory.loggedUnknownRole !== roleName) {
-                console.error(`[Error] Creep ${name} has unknown role "${roleName}"`);
+                console.log(`[Error] Creep ${name} has unknown role "${roleName}"`);
                 creep.memory.loggedUnknownRole = roleName;
             }
             return;
@@ -88,7 +70,7 @@ function runCreep(creep, creepReassignments) {
         }
     } catch (err) {
         // @ts-ignore
-        console.error(`[Error] Creep ${name} (${roleName || 'unknown'}):`, err.stack || err.message);
+        console.log(`[Error] Creep ${name} (${roleName || 'unknown'}):`, err.stack || err.message);
     }
 }
 export default runCreep;

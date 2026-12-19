@@ -109,7 +109,7 @@ const RoadManager = {
             } else if (result === ERR_FULL) {
                 break;
             } else {
-                console.error(`[Road Manager] Could not place road in ${room.name} at ${x},${y}: ${result}`);
+                console.log(`[Road Manager] Could not place road in ${room.name} at ${x},${y}: ${result}`);
                 delete roomTraffic[tileKey];
             }
         }

@@ -9,7 +9,7 @@ const RCL_FORTIFY_TARGETS = {
     8: 5000000
 };
 
-const StructureTower = {
+const tower = {
     run(room) {
         const towers = room.find(FIND_MY_STRUCTURES, {
             filter: (s) => s.structureType === STRUCTURE_TOWER
@@ -109,5 +109,4 @@ const StructureTower = {
         }
     }
 };
-export default StructureTower;
-module.exports = StructureTower;
+export default tower;

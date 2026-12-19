@@ -1,4 +1,4 @@
-import { transferWithTrace } from 'action.relay';
+import { transferWithTrace } from '../action/relay';
 
 function findNearestDropoffRoom(creep) {
     const ownedRooms = Object.values(Game.rooms).filter(
@@ -29,6 +29,7 @@ function findNearestDropoffRoom(creep) {
         return 0;
     });
 
+    // @ts-ignore
     return candidateRooms.at(0).name;
 }
 
@@ -130,6 +131,7 @@ const roleRemoteCarrier = {
             }
 
             let dropoff = creep.memory.dropoffId ? Game.getObjectById(creep.memory.dropoffId) : null;
+            // @ts-ignore
             if (dropoff && (!dropoff.store || dropoff.store.getFreeCapacity(RESOURCE_ENERGY) === 0)) {
                 dropoff = null;
                 delete creep.memory.dropoffId;
@@ -182,6 +184,7 @@ const roleRemoteCarrier = {
 
             if (dropoff) {
                 creep.memory.dropoffId = dropoff.id;
+                // @ts-ignore
                 const res = transferWithTrace(creep, dropoff, '#00e676');
                 if (res === ERR_NOT_IN_RANGE) {
                     creep.moveTo(dropoff, {
@@ -224,6 +227,7 @@ const roleRemoteCarrier = {
 
         let target = creep.memory.pickupId ? Game.getObjectById(creep.memory.pickupId) : null;
         if (target) {
+            // @ts-ignore
             const amt = target instanceof Resource ? target.amount : (target.store ? target.store[RESOURCE_ENERGY] : 0);
             if (amt === 0) {
                 target = null;
@@ -249,6 +253,7 @@ const roleRemoteCarrier = {
                     return amtB - amtA;
                 });
                 target = pool.at(0);
+                // @ts-ignore
                 creep.memory.pickupId = target.id;
             }
         }

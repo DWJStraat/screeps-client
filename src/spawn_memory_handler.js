@@ -4,4 +4,5 @@ var Spawn_memory_handler = {
         spawn.memory.energy = spawn.room.energyAvailable;
     }
 }
+export default Spawn_memory_handler;
 module.exports = Spawn_memory_handler;

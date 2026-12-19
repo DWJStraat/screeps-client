@@ -2,7 +2,9 @@ import rally from "../action/rally"
 
 const roleAttacker = {
     run: function(creep) {
+        // @ts-ignore
         const targetRoom = Memory.attackRoom || Memory.conquerRoom;
+        // @ts-ignore
         const ops = Memory.opsPriorities || {};
 
         // Self-heal if damaged
@@ -52,6 +54,7 @@ const roleAttacker = {
         }
 
         // 3. Resolve Target Selection based on Operations Priority Mode
+        // @ts-ignore
         const primaryMode = ops.attackerTargetMode || 'creeps_first';
         let target = null;
 
@@ -273,4 +276,5 @@ creep.moveTo(blocker, { ignoreDestructibleStructures: true, maxRooms: 1 });
 }
 }
 };
+export default roleAttacker
 module.exports = roleAttacker

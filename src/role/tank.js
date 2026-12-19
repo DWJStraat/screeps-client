@@ -1,4 +1,4 @@
-import { moveToRallyPoint } from 'action.rally';
+import { moveToRallyPoint } from '../action/rally';
 
 const MIN_BAIT_RANGE = 8;
 const INITIAL_BAIT_RANGE = 22;

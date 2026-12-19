@@ -1,5 +1,5 @@
-import { transferWithTrace, drawTransferLine } from 'action.relay';
-import { run as _run } from 'role.carrier';
+import { transferWithTrace, drawTransferLine } from '../action/relay';
+import carrier from '../role/carrier';
 
 const roleThief = {
     run: function(creep) {
@@ -26,7 +26,7 @@ const roleThief = {
                 });
                 return;
             }
-            _run(creep);
+            carrier.run(creep);
             return;
         }
 

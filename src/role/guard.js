@@ -27,6 +27,8 @@ const roleGuard = {
         const targetRoom = creep.memory.targetRoom;
         if (targetRoom) {
             // Check if server defenseAlert confirms threat is over
+            /** @type {{ active: boolean, threats: { roomName: string }[] }} */
+            // @ts-ignore
             const alert = Memory.defenseAlert;
             const stillThreatened = Boolean(
                 alert && alert.active && Array.isArray(alert.threats) &&

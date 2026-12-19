@@ -1,4 +1,4 @@
-import actionRally from 'action.rally';
+import actionRally from '../action/rally';
 
 
 const roleHunter = {

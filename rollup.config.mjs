@@ -24,5 +24,6 @@ export default {
     resolve({ rootDir: 'src' }),
     commonjs(),
     screeps({ config: cfg, dryRun: cfg == null })
-  ]
+  ], 
+  external: ['lodash', 'screeps-profiler', 'screeps-server-mockup']
 };

@@ -1,3 +1,3 @@
-import Stats from '../../../dist/main'
+import Stats from './stats'
 export default Stats
 module.exports = Stats

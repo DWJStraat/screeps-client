@@ -64,12 +64,15 @@ const StatsSpawnerQueue = {
                 ? goals.builder
                 : (siteCount > 0 ? ((healthyByRole.carrier || 0) > 0 ? 1 : 2) : 0));
 
+        // @ts-ignore
         const healthyAttackers = _.filter(Game.creeps, (c) => c.memory.role === 'attacker' && isHealthyCreep(c)).length;
         const targetAttackers = goals.attacker !== undefined
             ? goals.attacker
             : (Memory.attackRoom ? 3 : 0);
 
+        // @ts-ignore
         const healthyConquerors = _.filter(Game.creeps, (c) => c.memory.role === 'conquer' && isHealthyCreep(c)).length;
+        // @ts-ignore
         const targetRoomObj = Memory.conquerRoom ? Game.rooms[Memory.conquerRoom] : null;
         const targetHasSpawn = targetRoomObj && targetRoomObj.find(FIND_MY_SPAWNS).length > 0;
         const targetConquerors = goals.conquer !== undefined
@@ -184,6 +187,7 @@ const StatsSpawnerQueue = {
             }
         }
 
+                // @ts-ignore
                 const activeScouts = _.filter(Game.creeps, (c) => c.memory.role === 'scout').length;
         if (Array.isArray(Memory.scoutQueue) && Memory.scoutQueue.length > 0 && activeScouts === 0) {
             // @ts-ignore

@@ -1,8 +1,9 @@
-import { transferWithTrace, run as _run } from 'action.relay';
+import { transferWithTrace, run as _run } from '../action/relay';
 
 const roleStaticMiner = {
     run: function(creep) {
         const flows = Memory.flows || {};
+        // @ts-ignore
         if (flows.mining === false) {
             return;
         }
@@ -95,6 +96,7 @@ const roleStaticMiner = {
             }
 
             // 2. Build any construction site within range 3 (non-roads first) and lock into drain mode
+            // @ts-ignore
             if (flows.building !== false) {
                 const sitesInRange = creep.pos.findInRange(FIND_CONSTRUCTION_SITES, 3);
                 if (sitesInRange.length > 0) {
@@ -109,6 +111,7 @@ const roleStaticMiner = {
 
             // 3. Upgrade the room Controller if within range 3 and lock into drain mode
             if (
+                // @ts-ignore
                 flows.upgrading !== false &&
                 creep.room.controller &&
                 creep.room.controller.my &&

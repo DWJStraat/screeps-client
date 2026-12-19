@@ -1,15 +1,17 @@
-import { run as _run } from 'spawner_phases';
-import { run as __run } from 'spawner_numbers';
-import { run as ___run } from 'creepbuilder';
-import { run as ____run } from 'spawn_memory_handler';
-import { get } from 'room.cache';
-import { getRoleEnergyCap } from 'roomBudget';
+
+import spawner_phases from './spawner_phases';
+import spawner_numbers from './spawner_numbers';
+import creepbuilder from './creepbuilder';
+import Spawn_memory_handler from './spawn_memory_handler';
+import { get } from './room/cache';
+import { getRoleEnergyCap } from './roomBudget';
 
 const TRAVEL_BUFFER_TICKS = 25;
 const MAX_UNIT_ENERGY_SHARE = 0.8;
 
 function hasActiveServerPlan() {
     if (Memory.serverPlanExpires && typeof Game !== 'undefined') {
+        // @ts-ignore
         if (Game.time > Memory.serverPlanExpires) return false;
     }
     return true;
@@ -39,12 +41,14 @@ function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy, isEmergency = 
 
 const spawner = {
     run: function(spawn) {
-        ____run(spawn);
-
+        Spawn_memory_handler.run(spawn);
         const room = spawn.room;
+        /** @type {{ mining?: any }} */
         const flows = Memory.flows || {};
         const hostiles = get(room, FIND_HOSTILE_CREEPS);
+        // @ts-ignore
         if (hostiles.length > 0 && flows.towers === false) {
+            // @ts-ignore
             Memory.flows.towers = true;
         }
 
@@ -53,19 +57,21 @@ const spawner = {
 
         // 0. Process manual HMI Preset Spawn Queue first (capped at 80% max_energy)
         if (spawn.spawning === null && Array.isArray(Memory.spawnQueue) && Memory.spawnQueue.length > 0) {
+            // @ts-ignore
             const nextOrder = Memory.spawnQueue.at(0);
             if (!nextOrder.roomName || nextOrder.roomName === room.name) {
                 const maxAllowed = getMaxUnitBudget(max_energy, false);
                 const budget = Math.min(energy, maxAllowed, nextOrder.energy || maxAllowed);
-                if (___run(nextOrder.role, budget, spawn) === OK) {
+                if (creepbuilder.run(nextOrder.role, budget, spawn) === OK) {
+                    // @ts-ignore
                     Memory.spawnQueue.shift();
                     return;
                 }
             }
         }
 
-        _run(spawn);
-        __run(spawn);
+        spawner_phases.run(spawn);
+        spawner_numbers.run(spawn);
 
         if (spawn.spawning !== null) {
             return;
@@ -111,9 +117,13 @@ const spawner = {
         const defaultRoles = {
             guard: hostiles.length > 0 ? Math.min(5, hostiles.length + 1) : 0,
             harvester: localCounts.carrier === 0 ? 2 : 0,
+            // @ts-ignore
             static_miner: flows.mining !== false ? sources.length : 0,
+            // @ts-ignore
             carrier: flows.carriers !== false && localCounts.static_miner > 0 ? sources.length * 2 : 0,
+            // @ts-ignore
             upgrader: flows.upgrading !== false ? 1 : 0,
+            // @ts-ignore
             builder: flows.building !== false && get(room, FIND_CONSTRUCTION_SITES).length > 0 ? 1 : 0,
             mineral_miner: hasMineralExtractor ? 1 : 0
         };
@@ -135,6 +145,7 @@ const spawner = {
             )
         );
         const needStaticMiner =
+        
             flows.mining !== false &&
             localCounts.static_miner < minerTargetCount;
 
@@ -192,7 +203,7 @@ const spawner = {
             const threshold = getEffectiveEnergyTarget(item.role, item.minE, max_energy, item.emergency, room.name);
             const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, item.emergency));
             if (energy >= threshold) {
-                ___run(item.role, spendBudget, spawn);
+                creepbuilder.run(item.role, spendBudget, spawn);
             }
             return;
         }
@@ -210,13 +221,16 @@ const spawner = {
                 for (const name in Game.creeps) {
                     const c = Game.creeps[name];
                     if (
+                        // @ts-ignore
                         c.memory.role === 'harvester' &&
+                        // @ts-ignore
                         (c.room.name === order.targetRoom || c.memory.targetRoom === order.targetRoom)
                     ) {
                         totalAssigned += 1;
                     }
                 }
                 if (totalAssigned >= 3) {
+                    // @ts-ignore
                     Memory.globalOrders.splice(i, 1);
                     i -= 1;
                     continue;
@@ -230,8 +244,9 @@ const spawner = {
                 if (order.targetRoom) {
                     mem.targetRoom = order.targetRoom;
                 }
-                const res = ___run(order.role, spendBudget, spawn, mem);
+                const res = creepbuilder.run(order.role, spendBudget, spawn, mem);
                 if (res === OK) {
+                    // @ts-ignore
                     Memory.globalOrders.splice(i, 1);
                 }
             }
@@ -268,8 +283,11 @@ const spawner = {
                 for (const name in Game.creeps) {
                     const c = Game.creeps[name];
                     if (
+                        // @ts-ignore
                         c.memory.role === 'inter_hauler' &&
+                        // @ts-ignore
                         c.memory.targetRoom === targetRoom &&
+                        // @ts-ignore
                         c.memory.homeRoom === room.name &&
                         isHealthyCreep(c)
                     ) {
@@ -279,7 +297,7 @@ const spawner = {
                 const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy, false, room.name);
                 const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
                 if (activeHaulers < count && energy >= haulerCap) {
-                    ___run('inter_hauler', spendBudget, spawn, {
+                    creepbuilder.run('inter_hauler', spendBudget, spawn, {
                         targetRoom,
                         homeRoom: room.name,
                         manualEnergyRoute: manualTargets.has(targetRoom)
@@ -293,6 +311,7 @@ const spawner = {
                 let activeReinforcements = 0;
                 for (const name in Game.creeps) {
                     const c = Game.creeps[name];
+                    // @ts-ignore
                     if (c.memory.role === 'guard' && c.memory.targetRoom === def.targetRoom && isHealthyCreep(c)) {
                         activeReinforcements += 1;
                     }
@@ -300,7 +319,7 @@ const spawner = {
                 const guardCap = getEffectiveEnergyTarget('guard', Math.min(max_energy, 750), max_energy, false, room.name);
                 const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
                 if (activeReinforcements < def.count && energy >= guardCap) {
-                    ___run('guard', spendBudget, spawn, { targetRoom: def.targetRoom, homeRoom: room.name });
+                    creepbuilder.run('guard', spendBudget, spawn, { targetRoom: def.targetRoom, homeRoom: room.name });
                     return;
                 }
 }

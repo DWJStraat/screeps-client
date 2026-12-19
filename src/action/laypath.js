@@ -11,7 +11,7 @@ var ActionLaypath = {
             // Create a construction site for a road if there is no structure or construction site at the creep's current position
             var result = creep.room.createConstructionSite(place, STRUCTURE_ROAD);
             if (result !== OK) {
-                console.error('Could not create road construction site for creep ' + creep.name + ': ' + result);
+                console.log('Could not create road construction site for creep ' + creep.name + ': ' + result);
             }
         }
     }

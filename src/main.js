@@ -8,17 +8,8 @@
  * - Telemetry & Profiling: Invokes stats.run() at tick end and offers optional CPU profiling via Memory.profileCpu.
  */
 
-import * as stats from './main_loop/stats/stats.js';
-import spawner, * as spawner_1 from './spawner.js';
-import road_manager from './road_manager.js';
-import buildExecutor, * as buildExecutor_1 from './room/buildExecutor.js';
-import trafficManager, * as traffic from './room/traffic.js';
-import structureManager, * as structureManager_1 from './room/structureManager.js';
-import miningManager from './room/miningManager.js';
-import linkManager, * as linkManager_1 from './room/linkManager.js';
-import { recordEnergy } from './action/relay.js';
-
-
+import mainLoop from './main_loop/mainLoop'
+module.exports.loop = mainLoop
 
 
 

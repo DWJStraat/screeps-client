@@ -1,4 +1,5 @@
-import { run as _run } from 'action.relay';
+import _ from 'lodash';
+import relay from '../action/relay';
 
 const roleRemoteMiner = {
     run: function(creep) {
@@ -51,7 +52,9 @@ const roleRemoteMiner = {
             const sources = creep.room.find(FIND_SOURCES);
             const assignedIds = _.filter(
                 Game.creeps,
+                // @ts-ignore
                 (c) => c.id !== creep.id && c.memory.role === 'remote_miner' && c.memory.targetRoom === targetRoom
+            // @ts-ignore
             ).map((c) => c.memory.sourceId);
 
             source = sources.find((s) => !assignedIds.includes(s.id)) || sources.at(0);
@@ -68,6 +71,7 @@ const roleRemoteMiner = {
         }
 
         if (!creep.memory.arrived) {
+            // @ts-ignore
             const container = source.pos.findInRange(FIND_STRUCTURES, 1, {
                 filter: (s) => s.structureType === STRUCTURE_CONTAINER
             }).at(0);
@@ -133,7 +137,7 @@ const roleRemoteMiner = {
             }
         }
 
-        if (!adjacentStore && _run(creep)) {
+        if (!adjacentStore && relay.run(creep)) {
             return;
         }
 
@@ -155,6 +159,7 @@ const roleRemoteMiner = {
         if (isFull && !adjacentStore && storedEnergy > 0 && creep.getActiveBodyparts(WORK) > 0) {
             const flows = Memory.flows || {};
 
+            // @ts-ignore
             if (flows.building !== false) {
                 const sitesInRange = creep.pos.findInRange(FIND_CONSTRUCTION_SITES, 3);
                 const nonRoadSites = sitesInRange.filter((s) => s.structureType !== STRUCTURE_ROAD);
@@ -166,6 +171,7 @@ const roleRemoteMiner = {
 
             const controller = creep.room.controller;
             if (
+                // @ts-ignore
                 flows.upgrading !== false &&
                 controller &&
                 controller.my &&
