@@ -5,36 +5,16 @@ import buildTerrainString from './buildTerrainString';
 import collectShardRooms from './collectShardRooms';
 
 const TELEMETRY_SEGMENT = 1;
-const MAX_SEGMENT_CHARS = 100000; // Screeps hard limit is 100 KB (102,400 chars)
-
-function ensureSegmentActive(segmentId) {
-    const active = Object.keys(RawMemory.segments || {}).map(Number);
-    if (!active.includes(segmentId)) {
-        const nextActive = Array.from(new Set([...active, segmentId])).slice(0, 10);
-        RawMemory.setActiveSegments(nextActive);
-        return false;
-    }
-    return true;
-}
 
 const Stats = {
     run() {
-        // Pre-activate Segment 1 one tick before publishing so RawMemory.segments[1] is ready on % 4 === 0
-        if (Game.time % 4 === 3) {
-            ensureSegmentActive(TELEMETRY_SEGMENT);
+        RawMemory.setActiveSegments([TELEMETRY_SEGMENT]);
+
+        if (Game.time % 15 !== 0) {
             return;
         }
 
-        if (Game.time % 4 !== 0) {
-            return;
-        }
-
-        // Ensure Segment 1 is active; if it wasn't loaded yet, wait until next tick
-        if (!ensureSegmentActive(TELEMETRY_SEGMENT)) {
-            return;
-        }
-
-        const isFullSync = Game.time % 20 === 0;
+        const isFullSync = Game.time % 60 === 0;
 
         if (!Memory.flows) {
             Memory.flows = {
@@ -133,20 +113,13 @@ const Stats = {
 
         transferTracker.reset();
 
-        let serialized = JSON.stringify(payload);
-
-        // Guard against exceeding the 100 KB segment limit on large fullSync snapshots
-        if (serialized.length > MAX_SEGMENT_CHARS) {
-            delete payload.roomIntel;
-            for (const rName in payload.rooms) {
-                delete payload.rooms[rName].terrain;
-            }
-            serialized = JSON.stringify(payload);
+        const serialized = JSON.stringify(payload);
+        if (serialized.length <= 100 * 1024) {
+            RawMemory.segments[TELEMETRY_SEGMENT] = serialized;
+        } else {
+            console.log(`[Stats] Telemetry payload (${serialized.length} bytes) exceeded 100KB segment limit`);
         }
-
-        RawMemory.segments[TELEMETRY_SEGMENT] = serialized;
     }
 };
 
 export default Stats;
-module.exports = Stats;

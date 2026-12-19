@@ -9,13 +9,17 @@ const RCL_FORTIFY_TARGETS = {
     8: 5000000
 };
 
+import Alliance from '../screeps-communication/alliance.manager';
+
 const tower = {
     run(room) {
         const towers = room.find(FIND_MY_STRUCTURES, {
             filter: (s) => s.structureType === STRUCTURE_TOWER
         });
 
-        const hostiles = room.find(FIND_HOSTILE_CREEPS);
+        const hostiles = room.find(FIND_HOSTILE_CREEPS, {
+            filter: c => !Alliance.isAlly(c.owner.username)
+          });
 
         // 0. Last-Ditch Safe Mode Trigger (even if towers are drained)
         if (hostiles.length > 0 && room.controller && room.controller.my) {

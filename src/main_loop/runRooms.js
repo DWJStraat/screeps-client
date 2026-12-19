@@ -5,7 +5,7 @@
 import towerManager from './../structure/tower.js';
 import tower from './../structure/tower.js';
 import linkManager from './../room/linkManager.js';
-import spawner from './../spawner.js';
+import spawner from '../structure/spawner/spawner.js';
 import road_manager from './../road_manager.js';
 import miningManager from './../room/miningManager.js';
 import buildExecutor from './../room/buildExecutor.js';
@@ -16,7 +16,7 @@ function runRooms() {
     for (const roomName in Game.rooms) {
         const room = Game.rooms[roomName];
         if (!room.controller || !room.controller.my) continue;
-
+        
         if (towerManager && typeof tower.run === 'function') {
             tower.run(room);
         }

@@ -1,9 +1,9 @@
 import spawner_phases from './spawner_phases';
 import spawner_numbers from './spawner_numbers';
-import creepbuilder from './creepbuilder';
+import creepbuilder from '../../creepbuilder';
 import Spawn_memory_handler from './spawn_memory_handler';
-import { get } from './room/cache';
-import { getRoleEnergyCap } from './roomBudget';
+import { get } from '../../room/cache';
+import { getRoleEnergyCap } from '../../roomBudget';
 
 const TRAVEL_BUFFER_TICKS = 25;
 const MAX_UNIT_ENERGY_SHARE = 0.8;

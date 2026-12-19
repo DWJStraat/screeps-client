@@ -1,5 +1,6 @@
 import { get } from '../room/cache';
 import energyRepository from '../action/energyRepository';
+import assistMining from '../action/assistMine';
 
 const roleUpgrader = {
     run: function(creep) {
@@ -30,8 +31,8 @@ const roleUpgrader = {
             creep.memory.upgrading = true;
         }
 
-        // Upgrade continuously whenever carrying any energy
-        if (creep.store[RESOURCE_ENERGY] > 0) {
+        // Upgrade continuously whenever carrying energy (unless actively assist-mining to full capacity)
+        if (creep.memory.upgrading || (creep.store[RESOURCE_ENERGY] > 0 && !creep.memory.assistMiningSlot)) {
             if (creep.upgradeController(controller) === ERR_NOT_IN_RANGE) {
                 creep.moveTo(controller, {
                     range: 3,
@@ -41,6 +42,11 @@ const roleUpgrader = {
                     maxRooms: 1
                 });
             }
+            return;
+        }
+
+        // Step in to mine open source slots whenever static_miners are short
+        if (assistMining.run(creep)) {
             return;
         }
 

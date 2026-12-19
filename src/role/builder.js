@@ -1,5 +1,6 @@
 import { get } from '../room/cache';
 import energyRepository from '../action/energyRepository';
+import assistMining from '../action/assistMine';
 
 const PRIORITY_TYPES = Array.of(
     STRUCTURE_SPAWN,
@@ -61,8 +62,8 @@ const roleBuilder = {
             }
         }
 
-        // Build or repair whenever carrying energy
-        if (creep.store[RESOURCE_ENERGY] > 0) {
+        // Build or repair when in building mode (or if already carrying energy while not assist-mining)
+        if (creep.memory.building || (creep.store[RESOURCE_ENERGY] > 0 && !creep.memory.assistMiningSlot)) {
             if (targetSite) {
                 if (creep.build(targetSite) === ERR_NOT_IN_RANGE) {
                     creep.moveTo(targetSite, {
@@ -98,7 +99,12 @@ const roleBuilder = {
             return;
         }
 
-        // Empty store: draw from the nearest repository by priority, then loose energy
+        // Step in to mine open source slots whenever static_miners are short
+        if (assistMining.run(creep)) {
+            return;
+        }
+
+        // Draw from the nearest repository by priority, then loose energy
         const repository = energyRepository.findNearest(creep);
         if (repository) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
@@ -106,7 +112,6 @@ const roleBuilder = {
             }
             return;
         }
-
 
         const drops = get(room, FIND_DROPPED_RESOURCES);
         const nearDrop = drops.find(

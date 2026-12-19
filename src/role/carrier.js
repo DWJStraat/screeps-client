@@ -105,14 +105,27 @@ const roleCarrier = {
             terminal.store.getFreeCapacity(RESOURCE_ENERGY) > 0
         );
 
-        // If Terminal is below 2,000 energy and we are already holding energy, deliver immediately
-        if (!creep.memory.delivering && terminalNeedsMinEnergy && carried > 0) {
+        // @ts-ignore
+        const allowTowers = flows.towers !== false || hostiles.length > 0;
+        const towerUrgentThreshold = hostiles.length > 0 ? 1.0 : 0.95;
+
+        const needyTowers = allowTowers
+            ? myStructures.filter(
+                (s) =>
+                    s.structureType === STRUCTURE_TOWER &&
+                    s.store.getFreeCapacity(RESOURCE_ENERGY) > 0 &&
+                    getEnergyRatio(s) < towerUrgentThreshold
+            )
+            : [];
+
+        // Immediately switch to delivery if carrying energy and a tower or Terminal minimum needs refill
+        if (!creep.memory.delivering && carried > 0 && (needyTowers.length > 0 || terminalNeedsMinEnergy)) {
             creep.memory.delivering = true;
             delete creep.memory.pickupTargetId;
         }
 
         // ============================================================
-        // PHASE 1: DELIVER TO LOWEST RELATIVE ENERGY CONSUMER
+        // PHASE 1: DELIVER IN STRICT PRIORITY TIERS (TOWERS FIRST)
         // ============================================================
         if (creep.memory.delivering) {
             let target = creep.memory.deliveryTargetId ? Game.getObjectById(creep.memory.deliveryTargetId) : null;
@@ -127,37 +140,46 @@ const roleCarrier = {
                     targetFree === 0 ||
                     // @ts-ignore
                     target.structureType === STRUCTURE_LINK ||
-                    (creep.memory.loadedFromLink && isSourceStorage)
+                    (creep.memory.loadedFromLink && isSourceStorage) ||
+                    // Interrupt non-tower deliveries if a tower drops below threshold
+                    (needyTowers.length > 0 && target.structureType !== STRUCTURE_TOWER)
                 ) {
                     target = null;
                     delete creep.memory.deliveryTargetId;
                 }
             }
 
-            // Guarantee alliance minimum reserve (< 2,000 energy) in Terminal immediately
+            // Tier 1: Towers below 95% (or 100% during combat) — highest priority
+            if (!target && needyTowers.length > 0) {
+                needyTowers.sort((a, b) => {
+                    const ratioDiff = getEnergyRatio(a) - getEnergyRatio(b);
+                    if (Math.abs(ratioDiff) > 0.05) return ratioDiff;
+                    return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
+                });
+                target = needyTowers.at(0);
+            }
+
+            // Tier 2: Alliance minimum reserve (< 2,000 energy) in Terminal
             if (!target && terminalNeedsMinEnergy) {
                 target = terminal;
             }
 
+            // Tier 3: Spawns & Extensions
+            if (!target) {
+                const spawnExt = myStructures.filter(
+                    (s) =>
+                        (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) &&
+                        s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                );
+                if (spawnExt.length > 0) {
+                    target = creep.pos.findClosestByRange(spawnExt) || spawnExt.at(0);
+                }
+            }
+
+            // Tier 4: Upgraders, Builders, Non-Source Containers, and Tower 95%->100% top-off
             if (!target) {
                 const primaryCandidates = [];
                 const topoffCandidates = [];
-                const towerThreshold = hostiles.length > 0 ? 1.0 : 0.9;
-
-                for (const s of myStructures) {
-                    const sFree = s.store ? s.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
-                    if (sFree <= 0) continue;
-
-                    if (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) {
-                        primaryCandidates.push(s);
-                    } else if (s.structureType === STRUCTURE_TOWER) {
-                        if (getEnergyRatio(s) < towerThreshold) {
-                            primaryCandidates.push(s);
-                        } else {
-                            topoffCandidates.push(s);
-                        }
-                    }
-                }
 
                 // @ts-ignore
                 if (flows.upgrading !== false) {
@@ -218,6 +240,17 @@ const roleCarrier = {
                     }
                 }
 
+                if (allowTowers) {
+                    for (const s of myStructures) {
+                        if (
+                            s.structureType === STRUCTURE_TOWER &&
+                            s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                        ) {
+                            topoffCandidates.push(s);
+                        }
+                    }
+                }
+
                 // @ts-ignore
                 const allowTerminal = flows.terminal !== false;
                 const canUseTerminal = Boolean(
@@ -269,7 +302,7 @@ const roleCarrier = {
         }
 
         // ============================================================
-        // PHASE 2: PRIORITIZE RECEIVER LINKS; SKIP MINES IF LINKS HAVE ENERGY
+        // PHASE 2: GATHER ENERGY (PULL FROM STORAGE IMMEDIATELY FOR TOWERS)
         // ============================================================
         const allLinks = allStructures.filter((s) => s.structureType === STRUCTURE_LINK);
         const anyLinkHasEnergy = allLinks.some((s) => (s.store[RESOURCE_ENERGY] || 0) > 0);
@@ -287,7 +320,7 @@ const roleCarrier = {
             delete creep.memory.pickupTargetId;
         }
 
-        // Only withdraw from non-source (receiver) links
+        // 1. Receiver links
         const receiverLinks = allLinks.filter(
             (s) =>
                 (s.store[RESOURCE_ENERGY] || 0) > 0 &&
@@ -297,7 +330,15 @@ const roleCarrier = {
         if (nearestReceiverLink) {
             pickup = nearestReceiverLink;
             creep.memory.loadedFromLink = true;
-        } else if (!pickup && !anyLinkHasEnergy) {
+        }
+
+        // 2. Fast hub pull from Storage when Towers or Terminal minimum need urgent refill
+        if (!pickup && (needyTowers.length > 0 || terminalNeedsMinEnergy) && room.storage && (room.storage.store[RESOURCE_ENERGY] || 0) > 0) {
+            pickup = room.storage;
+        }
+
+        // 3. Source containers (only if no link has energy)
+        if (!pickup && !anyLinkHasEnergy) {
             const sourceContainers = allStructures.filter(
                 (s) =>
                     s.structureType === STRUCTURE_CONTAINER &&
@@ -315,6 +356,7 @@ const roleCarrier = {
             }
         }
 
+        // 4. Buffer containers & non-mine drops
         if (!pickup) {
             const fallbackPool = [];
 
@@ -350,23 +392,22 @@ const roleCarrier = {
             }
         }
 
+        // 5. General Storage withdrawal for spawns/extensions/workers
         if (!pickup && room.storage && (room.storage.store[RESOURCE_ENERGY] || 0) > 0) {
             const consumerNeedsEnergy =
+                needyTowers.length > 0 ||
                 terminalNeedsMinEnergy ||
                 room.energyAvailable < room.energyCapacityAvailable ||
                 myCreeps.some(
                     (c) => (c.memory.role === 'upgrader' || c.memory.role === 'builder') && getEnergyRatio(c) < 0.85
-                ) ||
-                myStructures.some(
-                    (s) => s.structureType === STRUCTURE_TOWER && getEnergyRatio(s) < 0.85
                 );
             if (consumerNeedsEnergy) {
                 pickup = room.storage;
             }
         }
 
-        // Last-resort alliance safeguard: pull from controller buffer container if Storage is empty and Terminal < 2,000
-        if (!pickup && terminalNeedsMinEnergy) {
+        // 6. Last-resort container pull for urgent tower or Terminal minimum refill
+        if (!pickup && (needyTowers.length > 0 || terminalNeedsMinEnergy)) {
             const anyContainer = allStructures.find(
                 (s) => s.structureType === STRUCTURE_CONTAINER && (s.store[RESOURCE_ENERGY] || 0) > 0
             );

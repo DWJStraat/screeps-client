@@ -3,6 +3,7 @@ import runCreeps from './runCreeps'
 import runRooms from './runRooms'
 import stats from './stats'
 import allianceManager from '../screeps-communication/alliance.manager'
+import terminalManager from '../structure/terminal'
 
 /**
  * Primary Screeps execution loop called on every game tick.
@@ -20,6 +21,7 @@ function loop () {
 
     // 3. Room Management, Spawners, & Staggered Planners
     runRooms();
+    terminalManager.run();
 
     // 4. Telemetry Stream Collection & Terrain Caching Output
     try {
