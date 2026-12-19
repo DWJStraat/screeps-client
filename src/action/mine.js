@@ -1,9 +1,9 @@
-import path from 'laypath';
+import path from './laypath';
 
 var actionGather = {
     run: function(creep, laypath = false, sources = creep.pos.findClosestByPath(FIND_SOURCES)) {
         creep.harvest(sources);
-        if(creep.harvest(sources === ERR_NOT_IN_RANGE)){
+        if(creep.harvest(sources) === ERR_NOT_IN_RANGE){
             if(laypath === true) {
                 path.run(creep, sources)
             }

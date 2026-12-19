@@ -1,5 +1,5 @@
-import { transferWithTrace } from 'action.relay';
-import { get } from 'room.cache';
+import { transferWithTrace } from '../action/relay';
+import { get } from '../room/cache';
 
 function getEnergyRatio(obj) {
     if (!obj || !obj.store) return 1;
@@ -51,6 +51,7 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
 }
 
         const flows = Memory.flows || {};
+        // @ts-ignore
         if (flows.carriers === false) {
             return;
         }
@@ -85,6 +86,7 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
             if (target) {
                 const targetFree = target.store ? target.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
                 const isSourceStorage = target.structureType === STRUCTURE_CONTAINER &&
+                    // @ts-ignore
                     sources.some((source) => target.pos.inRangeTo(source, 2));
                 if (
                     targetFree === 0 ||
@@ -135,6 +137,7 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
                     }
                 }
 
+                // @ts-ignore
                 if (flows.upgrading !== false) {
                     for (const c of myCreeps) {
                         if (c.memory.role === 'upgrader' && c.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
@@ -167,6 +170,7 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
                     }
                 }
 
+                // @ts-ignore
                 if (flows.building !== false) {
                     for (const c of myCreeps) {
                         if (c.memory.role === 'builder' && c.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
@@ -218,6 +222,7 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
 
             if (target) {
                 creep.memory.deliveryTargetId = target.id;
+                // @ts-ignore
                 const res = transferWithTrace(creep, target, '#00e676');
                 if (res === ERR_NOT_IN_RANGE) {
                     smartMove(creep, target, '#00e676');

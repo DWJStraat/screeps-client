@@ -17,5 +17,9 @@
     "@rollup/plugin-node-resolve": "^16.1.0",
     "rollup": "^4.71.1",
     "rollup-plugin-screeps-world": "^1.0.4"
+  },
+  "dependencies": {
+    "@types/lodash": "^4.17.28",
+    "@types/screeps": "^3.4.0"
   }
 }

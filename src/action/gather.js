@@ -1,6 +1,6 @@
-import path from 'laypath';
+import path from './laypath';
 import traffic from '../room/traffic';
-import scavenge from 'action.scavenge';
+import scavenge from './scavenge';
 
 const ActionGather = {
     run(creep, makepath = false) {

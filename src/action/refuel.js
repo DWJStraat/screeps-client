@@ -1,5 +1,5 @@
 import traffic from "../room/traffic";
-import relay from "relay";
+import relay from "./relay";
 
 const REFUEL_ROLES = new Set(['upgrader', 'builder']);
 
@@ -57,7 +57,7 @@ const CarrierRefuel = {
 
         if (pool.length === 0) return null;
 
-        pool.sort((a, b) => {
+        pool.sort((/** @type {{ memory: { role: string; }; store: { [x: string]: number; getCapacity: (arg0: string) => number; }; }} */ a, /** @type {{ memory: { role: string; }; store: { [x: string]: number; getCapacity: (arg0: string) => number; }; }} */ b) => {
             const prioA = a.memory.role === 'upgrader' ? 0 : 1;
             const prioB = b.memory.role === 'upgrader' ? 0 : 1;
             if (prioA !== prioB) {
@@ -91,6 +91,7 @@ const CarrierRefuel = {
             return false;
         }
 
+        // @ts-ignore
         const transferResult = relay.transferWithTrace(creep, needyCreep, '#ffaa00');
         if (transferResult === ERR_NOT_IN_RANGE) {
             creep.moveTo(needyCreep, {
@@ -108,6 +109,7 @@ const CarrierRefuel = {
 
             const energyLeft = creep.store[RESOURCE_ENERGY] - needyCreep.store.getFreeCapacity(RESOURCE_ENERGY);
             if (energyLeft > 0) {
+                // @ts-ignore
                 const nextCreep = this.pickNextTarget(creep, flows, claimedIds, finishedId);
                 if (nextCreep) {
                     creep.memory.refuelTargetId = nextCreep.id;

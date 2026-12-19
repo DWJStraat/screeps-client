@@ -1,14 +1,15 @@
-const TRAVEL_BUFFER_TICKS = 25;
+import _ from 'lodash';
+import isHealthyCreep from './isHealthyCreep.js';
 
-function isHealthyCreep(creep) {
-    if (creep.spawning || creep.ticksToLive === undefined) {
-        return true;
-    }
-    const leadTime = (creep.body.length * CREEP_SPAWN_TIME) + TRAVEL_BUFFER_TICKS;
-    return creep.ticksToLive > leadTime;
-}
+
 
 const StatsSpawnerQueue = {
+    /**
+     * @param {{ name: any; find: (arg0: number) => any; energyCapacityAvailable: any; }} room
+     * @param {any[]} myCreeps
+     * @param {number} sourceCount
+     * @param {number} siteCount
+     */
     buildQueues(room, myCreeps, sourceCount, siteCount) {
         const roomName = room.name;
         const flows = Memory.flows || {};
@@ -44,16 +45,19 @@ const StatsSpawnerQueue = {
             )
         );
 
+        // @ts-ignore
         const targetCarriers = flows.carriers === false
             ? 0
             : (goals.carrier !== undefined
                 ? goals.carrier
                 : (productiveMiners > 0 ? sourceCount * 2 : 0));
 
+        // @ts-ignore
         const targetUpgraders = flows.upgrading === false
             ? 0
             : (goals.upgrader !== undefined ? goals.upgrader : 1);
 
+        // @ts-ignore
         const targetBuilders = flows.building === false
             ? 0
             : (goals.builder !== undefined
@@ -104,6 +108,7 @@ const StatsSpawnerQueue = {
         }
 
         const needMoreMiners =
+            // @ts-ignore
             flows.mining !== false &&
             productiveMiners < targetMinerCount;
 
@@ -181,6 +186,7 @@ const StatsSpawnerQueue = {
 
                 const activeScouts = _.filter(Game.creeps, (c) => c.memory.role === 'scout').length;
         if (Array.isArray(Memory.scoutQueue) && Memory.scoutQueue.length > 0 && activeScouts === 0) {
+            // @ts-ignore
             const nextScout = Memory.scoutQueue.at(0);
         const scoutLabel = typeof nextScout === 'string'
                 ? nextScout
@@ -206,5 +212,5 @@ const StatsSpawnerQueue = {
         };
     }
 };
-
+export default StatsSpawnerQueue;
 module.exports = StatsSpawnerQueue;

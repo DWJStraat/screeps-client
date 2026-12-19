@@ -1,5 +1,5 @@
-import { moveToRallyPoint } from 'action.rally';
-import { get } from 'room.cache';
+import { moveToRallyPoint } from '../action/rally';
+import { get } from '../room/cache';
 
 const roleGuard = {
     run: function(creep) {

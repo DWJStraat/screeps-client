@@ -1,8 +1,8 @@
-import path from 'laypath';
-import traffic from '../room/traffic';
-import relay from 'relay';
-import query from "../scavenge/query";
-import select from "../scavenge/select";
+import path from '../laypath';
+import traffic from '../../room/traffic';
+import relay from '../relay';
+import query from './query'
+import select from "./select";
 
 const WORK_FLAGS = new Set(['deposit', 'build', 'upgrade', 'guard', 'mine']);
 const SCAVENGER_ROLES = new Set(['carrier', 'harvester']);
@@ -88,8 +88,10 @@ const ActionScavenge = {
             }
 
             if (target.structureType === STRUCTURE_CONTAINER || target.structureType === STRUCTURE_STORAGE) {
+                // @ts-ignore
                 relay.drawTransferLine(target.pos, creep.pos, '#ff00ff', target, creep);
             } else {
+                // @ts-ignore
                 relay.drawTransferLine(target.pos, creep.pos, '#00ff88', target, creep);
             }
 
@@ -113,5 +115,5 @@ const ActionScavenge = {
         return query.getAvailableEnergy(target);
     }
 };
-
+export default ActionScavenge;
 module.exports = ActionScavenge;

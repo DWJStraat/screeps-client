@@ -37,6 +37,7 @@ const ActionPullMiner = {
             }
 
             // 3. Claim an unplaced static_miner in the room
+            // @ts-ignore
             miner = creep.pos.findClosestByPath(FIND_MY_CREEPS, {
                 filter: (c) =>
                     c.memory.role === 'static_miner' &&
@@ -61,19 +62,25 @@ const ActionPullMiner = {
         }
 
         // 5. Approach the miner first if not adjacent
+        // @ts-ignore
         if (!creep.pos.isNearTo(miner)) {
+            // @ts-ignore
             creep.moveTo(miner, { visualizePathStyle: { stroke: '#00ffff' }, reusePath: 3 });
             return true;
         }
 
         // 6. Pull the miner toward the target spot
+        // @ts-ignore
         creep.pull(miner);
+        // @ts-ignore
         miner.move(creep);
 
         if (creep.pos.isEqualTo(targetPos)) {
             // Tugboat is standing on the destination tile: swap positions with the miner
+            // @ts-ignore
             creep.move(creep.pos.getDirectionTo(miner));
         } else {
+            // @ts-ignore
             creep.moveTo(targetPos, { visualizePathStyle: { stroke: '#00ffff' }, reusePath: 3 });
         }
 

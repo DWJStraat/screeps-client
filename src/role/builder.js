@@ -1,5 +1,5 @@
-import { get } from 'room.cache';
-import { findNearest } from 'action.energyRepository';
+import { get } from '../room/cache';
+import EnergyRepository from '../action/energyRepository';
 
 const PRIORITY_TYPES = Array.of(
     STRUCTURE_SPAWN,
@@ -14,6 +14,7 @@ const PRIORITY_TYPES = Array.of(
 const roleBuilder = {
     run: function(creep) {
         const flows = Memory.flows || {};
+        // @ts-ignore
         if (flows.building === false) {
             return;
         }
@@ -43,6 +44,7 @@ const roleBuilder = {
         if (
             targetSite &&
             prioritizedSites.length > 0 &&
+            // @ts-ignore
             !PRIORITY_TYPES.includes(targetSite.structureType)
         ) {
             targetSite = null;
@@ -97,7 +99,7 @@ const roleBuilder = {
         }
 
         // Empty store: draw from the nearest repository by priority, then loose energy
-        const repository = findNearest(creep);
+        const repository = EnergyRepository.findNearest(creep);
         if (repository) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 creep.moveTo(repository, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
@@ -117,6 +119,7 @@ const roleBuilder = {
         }
 
         // Stay stationed at build site if carriers are active
+        // @ts-ignore
         const activeCarriers = flows.carriers !== false
             ? get(room, FIND_MY_CREEPS).filter((c) => c.memory.role === 'carrier').length
             : 0;

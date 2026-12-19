@@ -1,4 +1,4 @@
-import { getAvailableEnergy, getReservedIds, isBlockedByHostileRampart, needsPrimaryEnergy, hasNeedyWorkers } from 'scavenge.query';
+import { getAvailableEnergy, getReservedIds, isBlockedByHostileRampart, needsPrimaryEnergy, hasNeedyWorkers } from './query';
 
 const ScavengeSelect = {
     validateExistingTarget(creep, target, context, reserve) {

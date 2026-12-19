@@ -109,5 +109,5 @@ const StructureTower = {
         }
     }
 };
-
+export default StructureTower;
 module.exports = StructureTower;

@@ -1,3 +1,4 @@
+import path from './laypath';
 var actionUpgrade = {
     run: function(creep) {
         creep.say('⚡ upgrade')
