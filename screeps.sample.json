@@ -1,0 +1,18 @@
+{
+  "main": {
+    "token": "YOUR_SCREEPS_AUTH_TOKEN",
+    "protocol": "https",
+    "hostname": "screeps.com",
+    "port": 443,
+    "path": "/",
+    "branch": "default"
+  },
+  "sim": {
+    "token": "YOUR_SCREEPS_AUTH_TOKEN",
+    "protocol": "https",
+    "hostname": "screeps.com",
+    "port": 443,
+    "path": "/",
+    "branch": "sim"
+  }
+}
