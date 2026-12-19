@@ -1,14 +1,36 @@
 import topologyCollector from './topology';
 import queueBuilder from './spawnerQueue';
-import transferTracker from './transfers'
-import buildTerrainString from './buildTerrainString'
-import toBase64 from './toBase64';
+import transferTracker from './transfers';
+import buildTerrainString from './buildTerrainString';
 import collectShardRooms from './collectShardRooms';
 
-    
+const TELEMETRY_SEGMENT = 1;
+const MAX_SEGMENT_CHARS = 100000; // Screeps hard limit is 100 KB (102,400 chars)
+
+function ensureSegmentActive(segmentId) {
+    const active = Object.keys(RawMemory.segments || {}).map(Number);
+    if (!active.includes(segmentId)) {
+        const nextActive = Array.from(new Set([...active, segmentId])).slice(0, 10);
+        RawMemory.setActiveSegments(nextActive);
+        return false;
+    }
+    return true;
+}
+
 const Stats = {
     run() {
+        // Pre-activate Segment 1 one tick before publishing so RawMemory.segments[1] is ready on % 4 === 0
+        if (Game.time % 4 === 3) {
+            ensureSegmentActive(TELEMETRY_SEGMENT);
+            return;
+        }
+
         if (Game.time % 4 !== 0) {
+            return;
+        }
+
+        // Ensure Segment 1 is active; if it wasn't loaded yet, wait until next tick
+        if (!ensureSegmentActive(TELEMETRY_SEGMENT)) {
             return;
         }
 
@@ -78,7 +100,7 @@ const Stats = {
             attackRoom: Memory.attackRoom || '',
             drainRoom: Memory.drainRoom || '',
             stealRoom: Memory.stealRoom || '',
-            scoutQueue: Array.isArray(Memory.scoutQueue) ? Memory.scoutQueue : new Array(0),
+            scoutQueue: Array.isArray(Memory.scoutQueue) ? Memory.scoutQueue : [],
             rooms: roomStats,
             totalStolenEnergy: Memory.totalStolenEnergy || 0,
             remoteMines: Memory.remoteMines || {},
@@ -111,15 +133,20 @@ const Stats = {
 
         transferTracker.reset();
 
-        const b64 = toBase64(JSON.stringify(payload));
-        const CHUNK_SIZE = 900;
-        const totalParts = Math.ceil(b64.length / CHUNK_SIZE);
+        let serialized = JSON.stringify(payload);
 
-        for (let i = 0; i < totalParts; i++) {
-            const slice = b64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-            console.log(`__OT_B64_CHUNK__:${Game.time}:${i}:${totalParts}:${slice}`);
+        // Guard against exceeding the 100 KB segment limit on large fullSync snapshots
+        if (serialized.length > MAX_SEGMENT_CHARS) {
+            delete payload.roomIntel;
+            for (const rName in payload.rooms) {
+                delete payload.rooms[rName].terrain;
+            }
+            serialized = JSON.stringify(payload);
         }
+
+        RawMemory.segments[TELEMETRY_SEGMENT] = serialized;
     }
 };
+
 export default Stats;
 module.exports = Stats;
