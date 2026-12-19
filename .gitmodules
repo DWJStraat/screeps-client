@@ -1,0 +1,3 @@
+[submodule "src/screeps-communication"]
+	path = src/screeps-communication
+	url = https://github.com/DWJStraat/screeps-communication.git
