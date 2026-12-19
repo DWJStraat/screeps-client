@@ -15,21 +15,29 @@ const roleStaticMiner = {
             return;
         }
 
-        // Lock permanently once standing on the server-assigned (x, y) slot
-        if (!creep.memory.arrived) {
-            if (creep.pos.x === spot.x && creep.pos.y === spot.y) {
-                creep.memory.arrived = true;
-            } else {
-                creep.moveTo(spot.x, spot.y, {
-                    visualizePathStyle: { stroke: '#ffab00' },
-                    reusePath: 8,
-                    maxRooms: 1
-                });
-                return;
-            }
+        // Always enforce the exact assigned (x, y) slot so pushed miners step right back
+        if (creep.pos.x !== spot.x || creep.pos.y !== spot.y) {
+            creep.memory.arrived = false;
+            creep.memory.hibernating = false;
+            creep.moveTo(spot.x, spot.y, {
+                visualizePathStyle: { stroke: '#ffab00' },
+                reusePath: 8,
+                maxRooms: 1
+            });
+            return;
         }
+        creep.memory.arrived = true;
 
         const storedEnergy = creep.store[RESOURCE_ENERGY] || 0;
+
+        // Fast-path hibernation: if source is dry and creep is already empty, exit immediately to save CPU
+        if (source.energy === 0 && storedEnergy === 0) {
+            creep.memory.hibernating = true;
+            creep.memory.draining = false;
+            return;
+        }
+        creep.memory.hibernating = false;
+
         const hasCapacity = creep.store.getCapacity(RESOURCE_ENERGY) > 0;
         const isFull = hasCapacity && creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0;
 
@@ -54,6 +62,26 @@ const roleStaticMiner = {
             return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
         });
         const adjacentStore = adjacentStores[0] || null;
+
+        // When source has dried up: flush all remaining energy into adjacent miner link (or store), then hibernate
+        if (source.energy === 0) {
+            creep.memory.draining = false;
+
+            if (storedEnergy > 0) {
+                if (adjacentStore) {
+                    transferWithTrace(creep, adjacentStore, '#ffab00');
+                    return;
+                }
+                if (_run(creep)) {
+                    return;
+                }
+                // Drop any leftover energy if no link/container/creep can take it so the miner can hibernate cleanly
+                creep.drop(RESOURCE_ENERGY);
+            }
+
+            creep.memory.hibernating = true;
+            return;
+        }
 
         // Break out of drain mode immediately if store is empty OR adjacent storage space opened up
         if (storedEnergy === 0 || adjacentStore) {

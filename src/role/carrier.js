@@ -1,6 +1,9 @@
 import { transferWithTrace } from '../action/relay';
 import { get } from '../room/cache';
 
+const TERMINAL_MIN_ENERGY = 2000;
+const DEFAULT_TERMINAL_ENERGY_TARGET = 50000;
+
 function getEnergyRatio(obj) {
     if (!obj || !obj.store) return 1;
     const cap = obj.store.getCapacity(RESOURCE_ENERGY);
@@ -14,6 +17,13 @@ function getAvailableEnergy(obj) {
         return obj.resourceType === RESOURCE_ENERGY ? (obj.amount || 0) : 0;
     }
     return obj.store ? (obj.store[RESOURCE_ENERGY] || 0) : 0;
+}
+
+function isSourceLink(structure, sources) {
+    return (
+        structure.structureType === STRUCTURE_LINK &&
+        sources.some((src) => structure.pos.inRangeTo(src, 2))
+    );
 }
 
 function smartMove(creep, target, strokeColor) {
@@ -42,13 +52,13 @@ function smartMove(creep, target, strokeColor) {
 const roleCarrier = {
     run: function(creep) {
         const assignedRoom = creep.memory.targetRoom || creep.memory.homeRoom;
-if (assignedRoom && creep.room.name !== assignedRoom) {
-    creep.moveTo(new RoomPosition(25, 25, assignedRoom), { range: 20, reusePath: 8 });
-    return;
-}
-if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
-    delete creep.memory.targetRoom;
-}
+        if (assignedRoom && creep.room.name !== assignedRoom) {
+            creep.moveTo(new RoomPosition(25, 25, assignedRoom), { range: 20, reusePath: 8 });
+            return;
+        }
+        if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
+            delete creep.memory.targetRoom;
+        }
 
         const flows = Memory.flows || {};
         // @ts-ignore
@@ -78,6 +88,29 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
         const hostiles = get(room, FIND_HOSTILE_CREEPS);
         const sources = get(room, FIND_SOURCES);
 
+        // Alliance requirement: Terminal must always hold at least 2,000 energy
+        // @ts-ignore
+        const terminalMin = typeof flows.terminalMinEnergy === 'number'
+            ? flows.terminalMinEnergy
+            : TERMINAL_MIN_ENERGY;
+        // @ts-ignore
+        const terminalTarget = typeof flows.terminalEnergyTarget === 'number'
+            ? flows.terminalEnergyTarget
+            : DEFAULT_TERMINAL_ENERGY_TARGET;
+        const terminal = room.terminal;
+        const terminalNeedsMinEnergy = Boolean(
+            terminal &&
+            terminal.my &&
+            (terminal.store[RESOURCE_ENERGY] || 0) < terminalMin &&
+            terminal.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+        );
+
+        // If Terminal is below 2,000 energy and we are already holding energy, deliver immediately
+        if (!creep.memory.delivering && terminalNeedsMinEnergy && carried > 0) {
+            creep.memory.delivering = true;
+            delete creep.memory.pickupTargetId;
+        }
+
         // ============================================================
         // PHASE 1: DELIVER TO LOWEST RELATIVE ENERGY CONSUMER
         // ============================================================
@@ -92,38 +125,24 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
                     sources.some((source) => target.pos.inRangeTo(source, 2));
                 if (
                     targetFree === 0 ||
-                    (creep.memory.loadedFromLink &&
-                        // @ts-ignore
-                        (target.structureType === STRUCTURE_LINK || isSourceStorage))
+                    // @ts-ignore
+                    target.structureType === STRUCTURE_LINK ||
+                    (creep.memory.loadedFromLink && isSourceStorage)
                 ) {
                     target = null;
                     delete creep.memory.deliveryTargetId;
                 }
             }
 
-            if (!creep.memory.loadedFromLink) {
-                const availableLinks = myStructures.filter(
-                    (s) =>
-                        s.structureType === STRUCTURE_LINK &&
-                        s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
-                );
-                target = creep.pos.findClosestByRange(availableLinks) || target;
+            // Guarantee alliance minimum reserve (< 2,000 energy) in Terminal immediately
+            if (!target && terminalNeedsMinEnergy) {
+                target = terminal;
             }
 
             if (!target) {
-                const primaryCandidates = new Array(0);
-                const topoffCandidates = new Array(0);
+                const primaryCandidates = [];
+                const topoffCandidates = [];
                 const towerThreshold = hostiles.length > 0 ? 1.0 : 0.9;
-
-                if (!creep.memory.loadedFromLink) {
-                    const availableLinks = myStructures.filter(
-                        (s) =>
-                            s.structureType === STRUCTURE_LINK &&
-                            s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
-                    );
-                    const nearestLink = creep.pos.findClosestByRange(availableLinks);
-                    if (nearestLink) primaryCandidates.push(nearestLink);
-                }
 
                 for (const s of myStructures) {
                     const sFree = s.store ? s.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
@@ -157,9 +176,8 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
                             const isSourceStorage = s.structureType === STRUCTURE_CONTAINER &&
                                 sources.some((source) => s.pos.inRangeTo(source, 2));
                             if (
-                                ((s.structureType === STRUCTURE_CONTAINER &&
-                                  (!creep.memory.loadedFromLink || !isSourceStorage)) ||
-                                 (s.structureType === STRUCTURE_LINK && !creep.memory.loadedFromLink)) &&
+                                s.structureType === STRUCTURE_CONTAINER &&
+                                (!creep.memory.loadedFromLink || !isSourceStorage) &&
                                 s.pos.inRangeTo(room.controller, 3) &&
                                 s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
                             ) {
@@ -200,6 +218,16 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
                     }
                 }
 
+                // @ts-ignore
+                const allowTerminal = flows.terminal !== false;
+                const canUseTerminal = Boolean(
+                    allowTerminal &&
+                    terminal &&
+                    terminal.my &&
+                    terminal.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+                );
+                const terminalEnergy = canUseTerminal ? (terminal.store[RESOURCE_ENERGY] || 0) : 0;
+
                 const pool = primaryCandidates.length > 0 ? primaryCandidates : topoffCandidates;
                 if (pool.length > 0) {
                     pool.sort((a, b) => {
@@ -212,6 +240,8 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
                     target = pool.at(0);
                 } else if (room.storage && room.storage.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
                     target = room.storage;
+                } else if (canUseTerminal && terminalEnergy < terminalTarget) {
+                    target = terminal;
                 } else {
                     const harvesters = myCreeps.filter(
                         (c) => c.memory.role === 'harvester' && c.store.getFreeCapacity(RESOURCE_ENERGY) > 0
@@ -229,60 +259,71 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
                 const res = transferWithTrace(creep, target, '#00e676');
                 if (res === ERR_NOT_IN_RANGE) {
                     smartMove(creep, target, '#00e676');
-                } else if (res === OK) {
-                    delete creep.memory.deliveryTargetId;
                 } else {
                     delete creep.memory.deliveryTargetId;
                 }
             } else if (freeCap > 0) {
-                // Every consumer in the room is at 100%; switch back to gathering if we still have space
                 creep.memory.delivering = false;
             }
             return;
         }
 
         // ============================================================
-        // PHASE 2: PRIORITIZE THE FULLEST SOURCE STORAGE FIRST
+        // PHASE 2: PRIORITIZE RECEIVER LINKS; SKIP MINES IF LINKS HAVE ENERGY
         // ============================================================
+        const allLinks = allStructures.filter((s) => s.structureType === STRUCTURE_LINK);
+        const anyLinkHasEnergy = allLinks.some((s) => (s.store[RESOURCE_ENERGY] || 0) > 0);
+
         let pickup = creep.memory.pickupTargetId ? Game.getObjectById(creep.memory.pickupTargetId) : null;
-        if (pickup && getAvailableEnergy(pickup) === 0) {
+        if (
+            pickup &&
+            (getAvailableEnergy(pickup) === 0 ||
+                isSourceLink(pickup, sources) ||
+                (anyLinkHasEnergy &&
+                    pickup.structureType !== STRUCTURE_LINK &&
+                    sources.some((src) => pickup.pos.inRangeTo(src, 2))))
+        ) {
             pickup = null;
             delete creep.memory.pickupTargetId;
         }
 
-        const availableLinks = allStructures.filter(
-            (s) => s.structureType === STRUCTURE_LINK && (s.store[RESOURCE_ENERGY] || 0) > 0
+        // Only withdraw from non-source (receiver) links
+        const receiverLinks = allLinks.filter(
+            (s) =>
+                (s.store[RESOURCE_ENERGY] || 0) > 0 &&
+                !isSourceLink(s, sources)
         );
-        const nearestLink = creep.pos.findClosestByRange(availableLinks);
-        if (nearestLink) {
-            pickup = nearestLink;
+        const nearestReceiverLink = creep.pos.findClosestByRange(receiverLinks);
+        if (nearestReceiverLink) {
+            pickup = nearestReceiverLink;
             creep.memory.loadedFromLink = true;
-        } else if (!pickup) {
-            const sourceStorages = allStructures.filter(
+        } else if (!pickup && !anyLinkHasEnergy) {
+            const sourceContainers = allStructures.filter(
                 (s) =>
-                    (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_LINK) &&
+                    s.structureType === STRUCTURE_CONTAINER &&
                     (s.store[RESOURCE_ENERGY] || 0) > 0 &&
                     sources.some((src) => s.pos.inRangeTo(src, 2))
             );
 
-            if (sourceStorages.length > 0) {
-                sourceStorages.sort((a, b) => {
+            if (sourceContainers.length > 0) {
+                sourceContainers.sort((a, b) => {
                     const diff = (b.store[RESOURCE_ENERGY] || 0) - (a.store[RESOURCE_ENERGY] || 0);
                     if (diff !== 0) return diff;
                     return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
                 });
-                pickup = sourceStorages.at(0);
+                pickup = sourceContainers.at(0);
             }
         }
 
         if (!pickup) {
-            const fallbackPool = new Array(0);
+            const fallbackPool = [];
 
             for (const s of allStructures) {
                 if (
                     s.structureType === STRUCTURE_CONTAINER &&
                     (s.store[RESOURCE_ENERGY] || 0) > 0 &&
-                    (!room.controller || !s.pos.inRangeTo(room.controller, 3))
+                    (!room.controller || !s.pos.inRangeTo(room.controller, 3)) &&
+                    (!anyLinkHasEnergy || !sources.some((src) => s.pos.inRangeTo(src, 2)))
                 ) {
                     fallbackPool.push(s);
                 }
@@ -290,48 +331,64 @@ if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
 
             const drops = get(room, FIND_DROPPED_RESOURCES);
             for (const r of drops) {
-                if (r.resourceType === RESOURCE_ENERGY && r.amount >= 15) {
+                if (
+                    r.resourceType === RESOURCE_ENERGY &&
+                    r.amount >= 15 &&
+                    (!anyLinkHasEnergy || !sources.some((src) => r.pos.inRangeTo(src, 2)))
+                ) {
                     fallbackPool.push(r);
                 }
             }
 
             if (fallbackPool.length > 0) {
                 fallbackPool.sort((a, b) => {
-const diff = getAvailableEnergy(b) - getAvailableEnergy(a);
-if (diff !== 0) return diff;
-return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
-});
-pickup = fallbackPool.at(0);
-}
-}
-if (!pickup && room.storage && (room.storage.store[RESOURCE_ENERGY] || 0) > 0) {
-const consumerNeedsEnergy =
-room.energyAvailable < room.energyCapacityAvailable ||
-myCreeps.some(
-(c) => (c.memory.role === 'upgrader' || c.memory.role === 'builder') && getEnergyRatio(c) < 0.85
-) ||
-myStructures.some(
-(s) => s.structureType === STRUCTURE_TOWER && getEnergyRatio(s) < 0.85
-);
-if (consumerNeedsEnergy) {
-pickup = room.storage;
-}
-}
-if (pickup) {
-creep.memory.pickupTargetId = pickup.id;
-const res = pickup instanceof Resource
-? creep.pickup(pickup)
-: creep.withdraw(pickup, RESOURCE_ENERGY);
-if (res === ERR_NOT_IN_RANGE) {
-smartMove(creep, pickup, '#00e5ff');
-} else if (res === OK) {
-delete creep.memory.pickupTargetId;
-} else {
-delete creep.memory.pickupTargetId;
-}
-} else if (carried > 0) {
-creep.memory.delivering = true;
-}
-}
+                    const diff = getAvailableEnergy(b) - getAvailableEnergy(a);
+                    if (diff !== 0) return diff;
+                    return creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
+                });
+                pickup = fallbackPool.at(0);
+            }
+        }
+
+        if (!pickup && room.storage && (room.storage.store[RESOURCE_ENERGY] || 0) > 0) {
+            const consumerNeedsEnergy =
+                terminalNeedsMinEnergy ||
+                room.energyAvailable < room.energyCapacityAvailable ||
+                myCreeps.some(
+                    (c) => (c.memory.role === 'upgrader' || c.memory.role === 'builder') && getEnergyRatio(c) < 0.85
+                ) ||
+                myStructures.some(
+                    (s) => s.structureType === STRUCTURE_TOWER && getEnergyRatio(s) < 0.85
+                );
+            if (consumerNeedsEnergy) {
+                pickup = room.storage;
+            }
+        }
+
+        // Last-resort alliance safeguard: pull from controller buffer container if Storage is empty and Terminal < 2,000
+        if (!pickup && terminalNeedsMinEnergy) {
+            const anyContainer = allStructures.find(
+                (s) => s.structureType === STRUCTURE_CONTAINER && (s.store[RESOURCE_ENERGY] || 0) > 0
+            );
+            if (anyContainer) {
+                pickup = anyContainer;
+            }
+        }
+
+        if (pickup) {
+            creep.memory.pickupTargetId = pickup.id;
+            const res = pickup instanceof Resource
+                ? creep.pickup(pickup)
+                : creep.withdraw(pickup, RESOURCE_ENERGY);
+            if (res === ERR_NOT_IN_RANGE) {
+                smartMove(creep, pickup, '#00e5ff');
+            } else {
+                delete creep.memory.pickupTargetId;
+            }
+        } else if (carried > 0) {
+            creep.memory.delivering = true;
+        }
+    }
 };
+
 export default roleCarrier;

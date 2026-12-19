@@ -2,6 +2,17 @@ import { transferWithTrace, run as _run } from '../action/relay';
 import { get } from '../room/cache';
 import energyRepository from '../action/energyRepository';
 
+const TERMINAL_MIN_ENERGY = 2000;
+const DEFAULT_TERMINAL_ENERGY_TARGET = 50000;
+
+function isSourceLink(structure, sources) {
+    return Boolean(
+        structure &&
+        structure.structureType === STRUCTURE_LINK &&
+        sources.some((src) => structure.pos.inRangeTo(src, 2))
+    );
+}
+
 function smartMove(creep, target, range, strokeColor) {
     const posKey = `${creep.pos.x},${creep.pos.y}`;
     if (creep.memory.lastPos === posKey && creep.fatigue === 0) {
@@ -38,7 +49,7 @@ function shouldRecycleExcess(creep) {
     const myCreeps = get(room, FIND_MY_CREEPS);
     const carriers = myCreeps.filter((c) => c.memory.role === 'carrier');
     const miners = myCreeps.filter((c) => c.memory.role === 'static_miner');
-    if (carriers.length < 2 || miners.length < 1) return false;
+    if (carriers.length < 1 || miners.length < 1) return false;
 
     // Keep at most 1 freshest harvester as a safety reserve; recycle older extras
     const harvesters = myCreeps
@@ -114,6 +125,8 @@ const roleHarvester = {
 
         const flows = Memory.flows || {};
         const isPioneer = Boolean(creep.memory.targetRoom);
+        const sources = get(room, FIND_SOURCES);
+        const myStructures = get(room, FIND_MY_STRUCTURES);
 
         // ============================================================
         // PHASE 1: DELIVER / BUILD / UPGRADE (NEVER FREEZE WITH ENERGY)
@@ -131,7 +144,6 @@ const roleHarvester = {
                 }
             }
 
-            const myStructures = get(room, FIND_MY_STRUCTURES);
             const extensions = myStructures.filter(
                 (s) =>
                     s.structureType === STRUCTURE_EXTENSION &&
@@ -185,6 +197,34 @@ const roleHarvester = {
                 }
             }
 
+            // High-priority Terminal minimum reserve (< 2,000 energy)
+            // @ts-ignore
+            const allowTerminal = flows.terminal !== false;
+            // @ts-ignore
+            const terminalMin = typeof flows.terminalMinEnergy === 'number'
+                ? flows.terminalMinEnergy
+                : TERMINAL_MIN_ENERGY;
+            // @ts-ignore
+            const terminalTarget = typeof flows.terminalEnergyTarget === 'number'
+                ? flows.terminalEnergyTarget
+                : DEFAULT_TERMINAL_ENERGY_TARGET;
+            const terminal = room.terminal;
+            const canUseTerminal = Boolean(
+                allowTerminal &&
+                terminal &&
+                terminal.my &&
+                terminal.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+            );
+            const terminalEnergy = canUseTerminal ? (terminal.store[RESOURCE_ENERGY] || 0) : 0;
+
+            if (canUseTerminal && terminalEnergy < terminalMin) {
+                const res = transferWithTrace(creep, terminal, '#00e676');
+                if (res === ERR_NOT_IN_RANGE) {
+                    smartMove(creep, terminal, 1, '#00e676');
+                }
+                return;
+            }
+
             // @ts-ignore
             if ((isPioneer || flows.building !== false) && allSites.length > 0) {
                 const nonRoads = allSites.filter((s) => s.structureType !== STRUCTURE_ROAD);
@@ -202,6 +242,15 @@ const roleHarvester = {
                 const res = transferWithTrace(creep, room.storage, '#00e676');
                 if (res === ERR_NOT_IN_RANGE) {
                     smartMove(creep, room.storage, 1, '#00e676');
+                }
+                return;
+            }
+
+            // Low-priority Terminal top-off (up to 50,000) once Storage is full/missing
+            if (canUseTerminal && terminalEnergy < terminalTarget) {
+                const res = transferWithTrace(creep, terminal, '#00e676');
+                if (res === ERR_NOT_IN_RANGE) {
+                    smartMove(creep, terminal, 1, '#00e676');
                 }
                 return;
             }
@@ -238,11 +287,28 @@ const roleHarvester = {
         }
 
         // ============================================================
-        // PHASE 2: GATHER ENERGY (Containers / Storage / Links -> Drops -> Sources)
+        // PHASE 2: GATHER ENERGY (Receiver Links -> Containers/Storage -> Non-Mine Drops -> Sources)
         // ============================================================
-        const repository = energyRepository.findNearest(creep);
+        const allLinks = myStructures.filter((s) => s.structureType === STRUCTURE_LINK);
+        const anyLinkHasEnergy = allLinks.some((s) => (s.store[RESOURCE_ENERGY] || 0) > 0);
 
-        if (repository) {
+        const receiverLinks = allLinks.filter(
+            (s) => (s.store[RESOURCE_ENERGY] || 0) > 0 && !isSourceLink(s, sources)
+        );
+        if (receiverLinks.length > 0) {
+            const receiverLink = creep.pos.findClosestByRange(receiverLinks);
+            if (creep.withdraw(receiverLink, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                smartMove(creep, receiverLink, 1, '#00e5ff');
+            }
+            return;
+        }
+
+        const repository = energyRepository.findNearest(creep);
+        if (
+            repository &&
+            !isSourceLink(repository, sources) &&
+            (!anyLinkHasEnergy || !sources.some((src) => repository.pos.inRangeTo(src, 2)))
+        ) {
             if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 smartMove(creep, repository, 1, '#00e5ff');
             }
@@ -250,7 +316,10 @@ const roleHarvester = {
         }
 
         const drops = get(room, FIND_DROPPED_RESOURCES).filter(
-            (resource) => resource.resourceType === RESOURCE_ENERGY && resource.amount >= 25
+            (resource) =>
+                resource.resourceType === RESOURCE_ENERGY &&
+                resource.amount >= 25 &&
+                (!anyLinkHasEnergy || !sources.some((src) => resource.pos.inRangeTo(src, 2)))
         );
         if (drops.length > 0) {
             const drop = creep.pos.findClosestByRange(drops);
@@ -260,15 +329,21 @@ const roleHarvester = {
             return;
         }
 
-        const activeSources = get(room, FIND_SOURCES_ACTIVE);
-        const source = creep.pos.findClosestByRange(activeSources) || activeSources.at(0);
-        if (source) {
-            if (creep.harvest(source) === ERR_NOT_IN_RANGE) {
-                smartMove(creep, source, 1, '#ffab00');
+        if (!anyLinkHasEnergy) {
+            const activeSources = get(room, FIND_SOURCES_ACTIVE);
+            const source = creep.pos.findClosestByRange(activeSources) || activeSources.at(0);
+            if (source) {
+                if (creep.harvest(source) === ERR_NOT_IN_RANGE) {
+                    smartMove(creep, source, 1, '#ffab00');
+                }
+                return;
             }
-        } else if (carried > 0) {
+        }
+
+        if (carried > 0) {
             creep.memory.working = true;
         }
     }
 };
+
 export default roleHarvester;

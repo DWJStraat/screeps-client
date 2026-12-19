@@ -7,6 +7,14 @@ import select from "./select";
 const WORK_FLAGS = new Set(['deposit', 'build', 'upgrade', 'guard', 'mine']);
 const SCAVENGER_ROLES = new Set(['carrier', 'harvester']);
 
+function isSourceLink(target) {
+    return Boolean(
+        target &&
+        target.structureType === STRUCTURE_LINK &&
+        target.pos.findInRange(FIND_SOURCES, 2).length > 0
+    );
+}
+
 const ActionScavenge = {
     run(creep, makepath = false, minAmount = 1, reserve = Memory.reserveEnergy !== false) {
         if (!SCAVENGER_ROLES.has(creep.memory.role) && traffic.hasCarriers(creep.room)) {
@@ -37,13 +45,19 @@ const ActionScavenge = {
         };
 
         let target = creep.memory.scavengeId ? Game.getObjectById(creep.memory.scavengeId) : null;
+        if (isSourceLink(target)) {
+            delete creep.memory.scavengeId;
+            target = null;
+        }
+
         target = select.validateExistingTarget(creep, target, context, reserve);
 
         if (!target) {
             target = select.pickNewTarget(creep, minAmount, reserve, context);
         }
 
-        if (!target) {
+        if (!target || isSourceLink(target)) {
+            delete creep.memory.scavengeId;
             return false;
         }
 
@@ -81,23 +95,27 @@ const ActionScavenge = {
                 return false;
             }
         } else if (result === OK) {
-            if (target.structureType === STRUCTURE_STORAGE || query.isBufferContainer(target)) {
+            if (
+                target.structureType === STRUCTURE_STORAGE ||
+                target.structureType === STRUCTURE_LINK ||
+                query.isBufferContainer(target)
+            ) {
                 creep.memory.fromReserveStorage = true;
             } else {
                 delete creep.memory.fromReserveStorage;
             }
 
-            if (target.structureType === STRUCTURE_CONTAINER || target.structureType === STRUCTURE_STORAGE) {
+            if (
+                target.structureType === STRUCTURE_CONTAINER ||
+                target.structureType === STRUCTURE_STORAGE ||
+                target.structureType === STRUCTURE_LINK
+            ) {
                 // @ts-ignore
                 relay.drawTransferLine(target.pos, creep.pos, '#ff00ff', target, creep);
+                delete creep.memory.scavengeId;
             } else {
                 // @ts-ignore
                 relay.drawTransferLine(target.pos, creep.pos, '#00ff88', target, creep);
-            }
-
-            if (target.structureType === STRUCTURE_CONTAINER || target.structureType === STRUCTURE_STORAGE) {
-                delete creep.memory.scavengeId;
-            } else {
                 const remainingAfter = query.getAvailableEnergy(target) - creep.store.getFreeCapacity(RESOURCE_ENERGY);
                 if (remainingAfter <= 0) {
                     delete creep.memory.scavengeId;

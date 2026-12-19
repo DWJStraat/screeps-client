@@ -1,4 +1,3 @@
-
 import spawner_phases from './spawner_phases';
 import spawner_numbers from './spawner_numbers';
 import creepbuilder from './creepbuilder';
@@ -37,6 +36,43 @@ function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy, isEmergency = 
         return Math.min(hardCap, customCap);
     }
     return Math.min(hardCap, defaultTarget);
+}
+
+function getRoleSpendBudget(role, energy, maxEnergy, isEmergency = false, roomName) {
+    const hardCap = getMaxUnitBudget(maxEnergy, isEmergency);
+    const customCap = getRoleEnergyCap(role, roomName);
+    if (!isEmergency && customCap && customCap > 0) {
+        return Math.min(energy, hardCap, customCap);
+    }
+    return Math.min(energy, hardCap);
+}
+
+function countOpenMiningSlots(room, sources) {
+    const cachedSlots = Memory.miningSlots && Memory.miningSlots[room.name];
+    if (Array.isArray(cachedSlots) && cachedSlots.length > 0) {
+        return cachedSlots.length;
+    }
+
+    const terrain = room.getTerrain();
+    let count = 0;
+    for (const source of sources) {
+        for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+                if (dx === 0 && dy === 0) continue;
+                const x = source.pos.x + dx;
+                const y = source.pos.y + dy;
+                if (x <= 0 || x >= 49 || y <= 0 || y >= 49) continue;
+                if (terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+
+                const structures = room.lookForAt(LOOK_STRUCTURES, x, y);
+                const blocked = structures.some((s) => OBSTACLE_OBJECT_TYPES.includes(s.structureType));
+                if (!blocked) {
+                    count += 1;
+                }
+            }
+        }
+    }
+    return count;
 }
 
 const spawner = {
@@ -104,8 +140,7 @@ const spawner = {
             ? (Memory.serverQuotas && Memory.serverQuotas[room.name])
             : null;
         const sources = get(room, FIND_SOURCES);
-        const cachedSlots = Memory.miningSlots && Memory.miningSlots[room.name];
-        const sourceSlots = Array.isArray(cachedSlots) ? cachedSlots.length : (sources.length * 2);
+        const sourceSlots = countOpenMiningSlots(room, sources);
         const minerals = get(room, FIND_MINERALS);
         const hasMineralExtractor = minerals.some((mineral) =>
             mineral.mineralAmount > 0 &&
@@ -114,13 +149,28 @@ const spawner = {
             )
         );
 
+        // Scale carrier count down automatically when miner links + receiver link are active
+        const links = get(room, FIND_MY_STRUCTURES).filter(
+            (s) => s.structureType === STRUCTURE_LINK
+        );
+        const hasReceiverLink = links.some(
+            (link) => !sources.some((src) => link.pos.inRangeTo(src, 2))
+        );
+        const unlinkedSources = hasReceiverLink
+            ? sources.filter(
+                (src) => !links.some((link) => link.pos.inRangeTo(src, 2))
+            ).length
+            : sources.length;
+        const recommendedCarriers = Math.max(1, Math.min(2, unlinkedSources + 1));
+
         const defaultRoles = {
             guard: hostiles.length > 0 ? Math.min(5, hostiles.length + 1) : 0,
-            harvester: localCounts.carrier === 0 ? 2 : 0,
+            harvester: (localCounts.carrier === 0 || localCounts.static_miner === 0) ? 2 : 0,
+            // Match static_miner quota to every open walkable tile adjacent to a source
             // @ts-ignore
-            static_miner: flows.mining !== false ? sources.length : 0,
+            static_miner: flows.mining !== false ? sourceSlots : 0,
             // @ts-ignore
-            carrier: flows.carriers !== false && localCounts.static_miner > 0 ? sources.length * 2 : 0,
+            carrier: flows.carriers !== false && localCounts.static_miner > 0 ? recommendedCarriers : 0,
             // @ts-ignore
             upgrader: flows.upgrading !== false ? 1 : 0,
             // @ts-ignore
@@ -138,21 +188,19 @@ const spawner = {
             0,
             Math.min(
                 sourceSlots,
-                sources.length,
                 Number.isFinite(requestedMinerCount)
                     ? Math.floor(requestedMinerCount)
-                    : sources.length
+                    : sourceSlots
             )
         );
         const needStaticMiner =
-        
             flows.mining !== false &&
             localCounts.static_miner < minerTargetCount;
 
         const isDefenseEmergency = hostiles.length > 0 && localCounts.guard === 0;
-        const isEconomyWipeout = localCounts.harvester === 0 && localCounts.carrier === 0;
+        const isEconomyWipeout = localCounts.harvester === 0 && (localCounts.carrier === 0 || localCounts.static_miner === 0);
 
-        // 3. Local Room Priority Dispatch (O(1) comparisons, 80% max energy cap)
+        // 3. Local Room Priority Dispatch (O(1) comparisons, capped by roomBudget & 80% max energy)
         const localDispatchOrder = [
             {
                 role: 'guard',
@@ -175,7 +223,7 @@ const spawner = {
             {
                 role: 'carrier',
                 need: localCounts.carrier < rolesQuota.carrier,
-                minE: Math.min(max_energy, 600),
+                minE: Math.min(max_energy, 450),
                 emergency: false
             },
             {
@@ -201,7 +249,7 @@ const spawner = {
         for (const item of localDispatchOrder) {
             if (!item.need) continue;
             const threshold = getEffectiveEnergyTarget(item.role, item.minE, max_energy, item.emergency, room.name);
-            const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, item.emergency));
+            const spendBudget = getRoleSpendBudget(item.role, energy, max_energy, item.emergency, room.name);
             if (energy >= threshold) {
                 creepbuilder.run(item.role, spendBudget, spawn);
             }
@@ -238,7 +286,7 @@ const spawner = {
             }
 
             const threshold = getEffectiveEnergyTarget(order.role, order.minEnergy || 550, max_energy, false, room.name);
-            const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
+            const spendBudget = getRoleSpendBudget(order.role, energy, max_energy, false, room.name);
             if (energy >= threshold) {
                 const mem = { homeRoom: order.targetRoom || room.name };
                 if (order.targetRoom) {
@@ -295,7 +343,7 @@ const spawner = {
                     }
                 }
                 const haulerCap = getEffectiveEnergyTarget('inter_hauler', Math.min(max_energy, 900), max_energy, false, room.name);
-                const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
+                const spendBudget = getRoleSpendBudget('inter_hauler', energy, max_energy, false, room.name);
                 if (activeHaulers < count && energy >= haulerCap) {
                     creepbuilder.run('inter_hauler', spendBudget, spawn, {
                         targetRoom,
@@ -317,13 +365,13 @@ const spawner = {
                     }
                 }
                 const guardCap = getEffectiveEnergyTarget('guard', Math.min(max_energy, 750), max_energy, false, room.name);
-                const spendBudget = Math.min(energy, getMaxUnitBudget(max_energy, false));
+                const spendBudget = getRoleSpendBudget('guard', energy, max_energy, false, room.name);
                 if (activeReinforcements < def.count && energy >= guardCap) {
                     creepbuilder.run('guard', spendBudget, spawn, { targetRoom: def.targetRoom, homeRoom: room.name });
                     return;
                 }
-}
-}
-}
+            }
+        }
+    }
 };
 export default spawner;
