@@ -30,7 +30,10 @@ function getMaxUnitBudget(maxEnergy, isEmergency = false) {
 }
 
 function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy, isEmergency = false, roomName) {
-    const hardCap = getMaxUnitBudget(maxEnergy, isEmergency);
+    if (isEmergency) {
+        return Math.min(maxEnergy, defaultTarget);
+    }
+    const hardCap = getMaxUnitBudget(maxEnergy, false);
     const customCap = getRoleEnergyCap(role, roomName);
     if (customCap && customCap > 0) {
         return Math.min(hardCap, customCap);
@@ -39,9 +42,12 @@ function getEffectiveEnergyTarget(role, defaultTarget, maxEnergy, isEmergency = 
 }
 
 function getRoleSpendBudget(role, energy, maxEnergy, isEmergency = false, roomName) {
-    const hardCap = getMaxUnitBudget(maxEnergy, isEmergency);
+    if (isEmergency) {
+        return Math.min(energy, maxEnergy);
+    }
+    const hardCap = getMaxUnitBudget(maxEnergy, false);
     const customCap = getRoleEnergyCap(role, roomName);
-    if (!isEmergency && customCap && customCap > 0) {
+    if (customCap && customCap > 0) {
         return Math.min(energy, hardCap, customCap);
     }
     return Math.min(energy, hardCap);
@@ -166,7 +172,6 @@ const spawner = {
         const defaultRoles = {
             guard: hostiles.length > 0 ? Math.min(5, hostiles.length + 1) : 0,
             harvester: (localCounts.carrier === 0 || localCounts.static_miner === 0) ? 2 : 0,
-            // Match static_miner quota to every open walkable tile adjacent to a source
             // @ts-ignore
             static_miner: flows.mining !== false ? sourceSlots : 0,
             // @ts-ignore
@@ -183,6 +188,16 @@ const spawner = {
             (serverRoomQuota && serverRoomQuota.roles) || {}
         );
 
+        const isDefenseEmergency = hostiles.length > 0 && localCounts.guard === 0;
+        const isEconomyWipeout =
+            localCounts.harvester === 0 &&
+            (localCounts.carrier === 0 || localCounts.static_miner === 0);
+
+        // Safeguard: never allow serverQuotas to leave a wiped-out room with 0 bootstrap harvesters
+        if (isEconomyWipeout && (Number(rolesQuota.harvester) || 0) < 2) {
+            rolesQuota.harvester = 2;
+        }
+
         const requestedMinerCount = Number(rolesQuota.static_miner);
         const minerTargetCount = Math.max(
             0,
@@ -197,10 +212,7 @@ const spawner = {
             flows.mining !== false &&
             localCounts.static_miner < minerTargetCount;
 
-        const isDefenseEmergency = hostiles.length > 0 && localCounts.guard === 0;
-        const isEconomyWipeout = localCounts.harvester === 0 && (localCounts.carrier === 0 || localCounts.static_miner === 0);
-
-        // 3. Local Room Priority Dispatch (O(1) comparisons, capped by roomBudget & 80% max energy)
+        // 3. Local Room Priority Dispatch
         const localDispatchOrder = [
             {
                 role: 'guard',
@@ -251,9 +263,14 @@ const spawner = {
             const threshold = getEffectiveEnergyTarget(item.role, item.minE, max_energy, item.emergency, room.name);
             const spendBudget = getRoleSpendBudget(item.role, energy, max_energy, item.emergency, room.name);
             if (energy >= threshold) {
-                creepbuilder.run(item.role, spendBudget, spawn);
+                const res = creepbuilder.run(item.role, spendBudget, spawn);
+                // If guard fails during an economy wipeout, fall through so harvester can still spawn
+                if (res === OK || !(item.role === 'guard' && isEconomyWipeout)) {
+                    return;
+                }
+            } else {
+                return;
             }
-            return;
         }
 
         // 4. Execute Outsourced Global Production Orders (capped at 80% max_energy)
@@ -374,4 +391,5 @@ const spawner = {
         }
     }
 };
+
 export default spawner;

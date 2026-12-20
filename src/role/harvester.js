@@ -41,7 +41,6 @@ function shouldRecycleExcess(creep) {
     const spawns = get(room, FIND_MY_SPAWNS);
     if (spawns.length === 0) return false;
 
-    // Never recycle if controller downgrade is below 50%
     const maxDowngrade = CONTROLLER_DOWNGRADE[room.controller.level] || 20000;
     if (room.controller.level > 0 && room.controller.ticksToDowngrade < maxDowngrade * 0.5) {
         return false;
@@ -52,7 +51,6 @@ function shouldRecycleExcess(creep) {
     const miners = myCreeps.filter((c) => c.memory.role === 'static_miner');
     if (carriers.length < 1 || miners.length < 1) return false;
 
-    // Keep at most 1 freshest harvester as a safety reserve; recycle older extras
     const harvesters = myCreeps
         .filter((c) => c.memory.role === 'harvester' && !c.memory.targetRoom)
         .sort((a, b) => (b.ticksToLive || 1500) - (a.ticksToLive || 1500));
@@ -63,42 +61,40 @@ function shouldRecycleExcess(creep) {
 
 const roleHarvester = {
     run: function(creep) {
-        // 1. Pioneer transit: travel to targetRoom and stay until Spawn + initial sites are built
-        if (creep.memory.targetRoom) {
-            if (creep.room.name !== creep.memory.targetRoom) {
-                creep.moveTo(new RoomPosition(25, 25, creep.memory.targetRoom), {
-                    range: 20,
-                    visualizePathStyle: { stroke: '#00e5ff' },
-                    reusePath: 8
-                });
-                return;
-            }
-            if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) {
-                creep.moveTo(25, 25, { reusePath: 2, maxRooms: 1 });
-                return;
-            }
+        // 1. Room transit & anti-ping-pong border guard
+        const destRoom = creep.memory.targetRoom || creep.memory.homeRoom;
+        if (destRoom && creep.room.name !== destRoom) {
+            creep.moveTo(new RoomPosition(25, 25, destRoom), {
+                range: 15,
+                visualizePathStyle: { stroke: '#00e5ff' },
+                reusePath: 10
+            });
+            return;
+        }
+
+        // Step off room exit tiles immediately so Screeps doesn't bounce the creep back across the border
+        if (creep.pos.x <= 1 || creep.pos.x >= 48 || creep.pos.y <= 1 || creep.pos.y >= 48) {
+            creep.moveTo(25, 25, { range: 15, reusePath: 2, maxRooms: 1 });
+            return;
+        }
+
+        // Once safely inside targetRoom, transition cleanly to homeRoom when Spawn + initial sites are ready
+        if (creep.memory.targetRoom && creep.room.name === creep.memory.targetRoom) {
             const hasSpawn = get(creep.room, FIND_MY_SPAWNS).length > 0;
             const hasSites = get(creep.room, FIND_CONSTRUCTION_SITES).length > 0;
             if (hasSpawn && !hasSites) {
                 creep.memory.homeRoom = creep.room.name;
                 delete creep.memory.targetRoom;
+                delete creep.memory.serverAssignedTarget;
+                delete creep.memory.serverOriginalHomeRoom;
             }
-        }
-
-        if (creep.memory.homeRoom && creep.room.name !== creep.memory.homeRoom) {
-            creep.moveTo(new RoomPosition(25, 25, creep.memory.homeRoom), {
-                range: 20,
-                visualizePathStyle: { stroke: '#00e5ff' },
-                reusePath: 8
-            });
-            return;
         }
 
         const room = creep.room;
         const carried = creep.store[RESOURCE_ENERGY] || 0;
         const freeCap = creep.store.getFreeCapacity(RESOURCE_ENERGY);
 
-        // 2. Auto-recycle excess harvesters at nearest Spawn to reclaim energy & eliminate idle CPU
+        // 2. Auto-recycle excess harvesters at nearest Spawn
         if (shouldRecycleExcess(creep)) {
             const spawns = get(room, FIND_MY_SPAWNS);
             const spawn = creep.pos.findClosestByRange(spawns) || spawns.at(0);
@@ -116,12 +112,14 @@ const roleHarvester = {
             }
         }
 
-        // Toggle between harvesting/gathering and working
+        // Toggle between gathering and working (finish assistMining fill cycle first)
         if (creep.memory.working && carried === 0) {
             creep.memory.working = false;
         }
         if (!creep.memory.working && freeCap === 0) {
             creep.memory.working = true;
+            delete creep.memory.assistMining;
+            delete creep.memory.assistMiningSlot;
         }
 
         const flows = Memory.flows || {};
@@ -142,13 +140,23 @@ const roleHarvester = {
             )
             : [];
 
-        // Immediately switch to delivery when carrying energy and a tower needs refill
-        if (!creep.memory.working && carried > 0 && needyTowers.length > 0) {
+        // Interrupt gathering for urgent refills only if not mid-assist-mining (or if under attack)
+        const needSpawnEnergy = room.energyAvailable < room.energyCapacityAvailable;
+        if (
+            !creep.memory.working &&
+            carried > 0 &&
+            (needSpawnEnergy || needyTowers.length > 0) &&
+            (!creep.memory.assistMining || hostiles.length > 0)
+        ) {
+            if (hostiles.length > 0) {
+                delete creep.memory.assistMining;
+                delete creep.memory.assistMiningSlot;
+            }
             creep.memory.working = true;
         }
 
         // ============================================================
-        // PHASE 1: DELIVER / BUILD / UPGRADE (TOWERS FIRST)
+        // PHASE 1: DELIVER / BUILD / UPGRADE (SPAWNS & EXTENSIONS FIRST)
         // ============================================================
         if (creep.memory.working) {
             const allSites = get(room, FIND_CONSTRUCTION_SITES);
@@ -163,8 +171,8 @@ const roleHarvester = {
                 }
             }
 
-            // 1. Towers below 95% (or 100% during combat) — top priority
-            if (needyTowers.length > 0) {
+            // During active combat, keep towers topped off first so defense never stalls
+            if (hostiles.length > 0 && needyTowers.length > 0) {
                 needyTowers.sort((a, b) => a.store[RESOURCE_ENERGY] - b.store[RESOURCE_ENERGY]);
                 const target = needyTowers.at(0);
                 const res = transferWithTrace(creep, target, '#00e676');
@@ -174,14 +182,14 @@ const roleHarvester = {
                 return;
             }
 
-            // 2. Extensions & Spawns
-            const extensions = myStructures.filter(
+            // 1. Spawns & Extensions (Highest peacetime priority)
+            const spawnAndExtensions = myStructures.filter(
                 (s) =>
-                    s.structureType === STRUCTURE_EXTENSION &&
+                    (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) &&
                     s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
             );
-            if (extensions.length > 0) {
-                const target = creep.pos.findClosestByRange(extensions) || extensions.at(0);
+            if (spawnAndExtensions.length > 0) {
+                const target = creep.pos.findClosestByRange(spawnAndExtensions) || spawnAndExtensions.at(0);
                 const res = transferWithTrace(creep, target, '#00e676');
                 if (res === ERR_NOT_IN_RANGE) {
                     smartMove(creep, target, 1, '#00e676');
@@ -189,13 +197,10 @@ const roleHarvester = {
                 return;
             }
 
-            const spawns = myStructures.filter(
-                (s) =>
-                    s.structureType === STRUCTURE_SPAWN &&
-                    s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
-            );
-            if (spawns.length > 0) {
-                const target = creep.pos.findClosestByRange(spawns) || spawns.at(0);
+            // 2. Towers below 95%
+            if (needyTowers.length > 0) {
+                needyTowers.sort((a, b) => a.store[RESOURCE_ENERGY] - b.store[RESOURCE_ENERGY]);
+                const target = needyTowers.at(0);
                 const res = transferWithTrace(creep, target, '#00e676');
                 if (res === ERR_NOT_IN_RANGE) {
                     smartMove(creep, target, 1, '#00e676');
@@ -301,8 +306,12 @@ const roleHarvester = {
         }
 
         // ============================================================
-        // PHASE 2: GATHER ENERGY (Receiver Links -> Assist Mining -> Storage/Containers -> Drops -> Sources)
+        // PHASE 2: GATHER ENERGY
         // ============================================================
+        if (creep.memory.assistMining && assistMining.run(creep, smartMove)) {
+            return;
+        }
+
         const allLinks = myStructures.filter((s) => s.structureType === STRUCTURE_LINK);
         const anyLinkHasEnergy = allLinks.some((s) => (s.store[RESOURCE_ENERGY] || 0) > 0);
 
@@ -317,8 +326,8 @@ const roleHarvester = {
             return;
         }
 
-        // Fast hub pull from Storage when towers urgently need refill
-        if (needyTowers.length > 0 && room.storage && (room.storage.store[RESOURCE_ENERGY] || 0) > 0) {
+        // Fast hub pull from Storage when Spawns, Extensions, or Towers need energy
+        if ((needSpawnEnergy || needyTowers.length > 0) && room.storage && (room.storage.store[RESOURCE_ENERGY] || 0) > 0) {
             if (creep.withdraw(room.storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
                 smartMove(creep, room.storage, 1, '#00e5ff');
             }

@@ -30,10 +30,14 @@ function getOpenSourceSlots(room) {
     return slots;
 }
 
+function clearAssistState(creep) {
+    delete creep.memory.assistMining;
+    delete creep.memory.assistMiningSlot;
+}
+
 const AssistMining = {
     /**
-     * Returns true if the room lacks static_miners and this worker stepped in to mine.
-     * Clears reservation and returns false once full or once enough static_miners exist.
+     * Returns true while the creep is actively assist-mining until its store is completely full.
      * @param {Creep} creep
      * @param {(creep: Creep, target: any, range: number, color: string) => void} [moveFn]
      * @returns {boolean}
@@ -42,20 +46,20 @@ const AssistMining = {
         const flows = Memory.flows || {};
         // @ts-ignore
         if (flows.mining === false || creep.getActiveBodyparts(WORK) === 0) {
-            delete creep.memory.assistMiningSlot;
+            clearAssistState(creep);
             return false;
         }
 
-        // Stop mining once carry capacity is full so the worker delivers/upgrades/builds
+        // Stop only when carry capacity is completely full
         if (creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
-            delete creep.memory.assistMiningSlot;
+            clearAssistState(creep);
             return false;
         }
 
         const room = creep.room;
         const slots = getOpenSourceSlots(room);
         if (slots.length === 0) {
-            delete creep.memory.assistMiningSlot;
+            clearAssistState(creep);
             return false;
         }
 
@@ -64,9 +68,9 @@ const AssistMining = {
             (c) => c.memory.role === 'static_miner' && c.getActiveBodyparts(WORK) > 0
         );
 
-        // Room already has enough static_miners to cover every open slot
-        if (activeMiners.length >= slots.length) {
-            delete creep.memory.assistMiningSlot;
+        // Only abort for miner saturation if this creep hasn't already committed to a fill cycle
+        if (!creep.memory.assistMining && activeMiners.length >= slots.length) {
+            clearAssistState(creep);
             return false;
         }
 
@@ -126,6 +130,8 @@ const AssistMining = {
             }
 
             if (!bestSlot) {
+                // If all sources are empty/taken, release lock so creep can spend whatever energy it already gathered
+                clearAssistState(creep);
                 return false;
             }
 
@@ -135,9 +141,12 @@ const AssistMining = {
 
         const source = Game.getObjectById(assigned.sourceId);
         if (!source || source.energy === 0) {
-            delete creep.memory.assistMiningSlot;
+            clearAssistState(creep);
             return false;
         }
+
+        // Lock the creep into assistMining until getFreeCapacity(RESOURCE_ENERGY) === 0
+        creep.memory.assistMining = true;
 
         // Move onto the exact reserved slot so other miners/workers aren't blocked
         if (creep.pos.x !== assigned.x || creep.pos.y !== assigned.y) {
@@ -160,4 +169,3 @@ const AssistMining = {
 };
 
 export default AssistMining;
-module.exports = AssistMining;
