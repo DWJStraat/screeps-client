@@ -1,18 +1,10 @@
 import { transferWithTrace, run as _run } from '../action/relay';
 import { get } from '../room/cache';
-import energyRepository from '../action/energyRepository';
+import { withdrawResource } from '../action/withdraw'; // Update path if needed
 import assistMining from '../action/assistMine';
 
 const TERMINAL_MIN_ENERGY = 2000;
 const DEFAULT_TERMINAL_ENERGY_TARGET = 50000;
-
-function isSourceLink(structure, sources) {
-    return Boolean(
-        structure &&
-        structure.structureType === STRUCTURE_LINK &&
-        sources.some((src) => structure.pos.inRangeTo(src, 2))
-    );
-}
 
 function smartMove(creep, target, range, strokeColor) {
     const posKey = `${creep.pos.x},${creep.pos.y}`;
@@ -24,6 +16,10 @@ function smartMove(creep, target, range, strokeColor) {
     creep.memory.lastPos = posKey;
 
     const isStuck = (creep.memory.stuckTicks || 0) >= 3;
+    if (isStuck) {
+        delete creep.memory.withdrawTargetId;
+    }
+
     creep.moveTo(target, {
         range,
         visualizePathStyle: { stroke: strokeColor },
@@ -96,6 +92,7 @@ const roleHarvester = {
 
         // 2. Auto-recycle excess harvesters at nearest Spawn
         if (shouldRecycleExcess(creep)) {
+            delete creep.memory.withdrawTargetId;
             const spawns = get(room, FIND_MY_SPAWNS);
             const spawn = creep.pos.findClosestByRange(spawns) || spawns.at(0);
             if (spawn) {
@@ -120,6 +117,7 @@ const roleHarvester = {
             creep.memory.working = true;
             delete creep.memory.assistMining;
             delete creep.memory.assistMiningSlot;
+            delete creep.memory.withdrawTargetId;
         }
 
         const flows = Memory.flows || {};
@@ -152,6 +150,7 @@ const roleHarvester = {
                 delete creep.memory.assistMining;
                 delete creep.memory.assistMiningSlot;
             }
+            delete creep.memory.withdrawTargetId;
             creep.memory.working = true;
         }
 
@@ -159,6 +158,8 @@ const roleHarvester = {
         // PHASE 1: DELIVER / BUILD / UPGRADE (SPAWNS & EXTENSIONS FIRST)
         // ============================================================
         if (creep.memory.working) {
+            delete creep.memory.withdrawTargetId;
+
             const allSites = get(room, FIND_CONSTRUCTION_SITES);
             const ctrl = room.controller;
             if (ctrl && ctrl.my && ctrl.level > 0) {
@@ -309,44 +310,35 @@ const roleHarvester = {
         // PHASE 2: GATHER ENERGY
         // ============================================================
         if (creep.memory.assistMining && assistMining.run(creep, smartMove)) {
+            delete creep.memory.withdrawTargetId;
             return;
         }
 
-        const allLinks = myStructures.filter((s) => s.structureType === STRUCTURE_LINK);
-        const anyLinkHasEnergy = allLinks.some((s) => (s.store[RESOURCE_ENERGY] || 0) > 0);
-
-        const receiverLinks = allLinks.filter(
-            (s) => (s.store[RESOURCE_ENERGY] || 0) > 0 && !isSourceLink(s, sources)
+        const anyLinkHasEnergy = myStructures.some(
+            (s) => s.structureType === STRUCTURE_LINK && (s.store[RESOURCE_ENERGY] || 0) > 0
         );
-        if (receiverLinks.length > 0) {
-            const receiverLink = creep.pos.findClosestByRange(receiverLinks);
-            if (creep.withdraw(receiverLink, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                smartMove(creep, receiverLink, 1, '#00e5ff');
-            }
+        const isUrgentRefill = needSpawnEnergy || needyTowers.length > 0;
+
+        // During peacetime without urgent spawn/tower refills, assist-mine open source slots before draining reserves
+        if (!isUrgentRefill && assistMining.run(creep, smartMove)) {
+            delete creep.memory.withdrawTargetId;
             return;
         }
 
-        // Fast hub pull from Storage when Spawns, Extensions, or Towers need energy
-        if ((needSpawnEnergy || needyTowers.length > 0) && room.storage && (room.storage.store[RESOURCE_ENERGY] || 0) > 0) {
-            if (creep.withdraw(room.storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                smartMove(creep, room.storage, 1, '#00e5ff');
-            }
+        // Withdraw from Receiver Links -> Storage -> Containers -> Terminal via shared module
+        const withdrawStatus = withdrawResource(creep, RESOURCE_ENERGY, {
+            allowPartial: true,
+            minAmountRatio: isUrgentRefill ? 0 : 0.25,
+            excludeSourceContainers: anyLinkHasEnergy,
+            usePriorityOrder: true,
+            customMove: (c, t) => smartMove(c, t, 1, '#00e5ff')
+        });
+        if (withdrawStatus !== false) {
             return;
         }
 
-        if (assistMining.run(creep, smartMove)) {
-            return;
-        }
-
-        const repository = energyRepository.findNearest(creep);
-        if (
-            repository &&
-            !isSourceLink(repository, sources) &&
-            (!anyLinkHasEnergy || !sources.some((src) => repository.pos.inRangeTo(src, 2)))
-        ) {
-            if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                smartMove(creep, repository, 1, '#00e5ff');
-            }
+        // Fallback to assistMining if urgent refill found no stored energy
+        if (isUrgentRefill && assistMining.run(creep, smartMove)) {
             return;
         }
 

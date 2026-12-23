@@ -1,5 +1,5 @@
 import { get } from '../room/cache';
-import energyRepository from '../action/energyRepository';
+import { withdrawResource } from '../action/withdraw'; // Update path if needed
 import assistMining from '../action/assistMine';
 
 const PRIORITY_TYPES = Array.of(
@@ -35,6 +35,7 @@ const roleBuilder = {
         }
         if (!creep.memory.building && creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
             creep.memory.building = true;
+            delete creep.memory.withdrawTargetId;
         }
 
         const room = creep.room;
@@ -64,6 +65,8 @@ const roleBuilder = {
 
         // Build or repair when in building mode (or if already carrying energy while not assist-mining)
         if (creep.memory.building || (creep.store[RESOURCE_ENERGY] > 0 && !creep.memory.assistMiningSlot)) {
+            delete creep.memory.withdrawTargetId;
+
             if (targetSite) {
                 if (creep.build(targetSite) === ERR_NOT_IN_RANGE) {
                     creep.moveTo(targetSite, {
@@ -101,18 +104,19 @@ const roleBuilder = {
 
         // Step in to mine open source slots whenever static_miners are short
         if (assistMining.run(creep)) {
+            delete creep.memory.withdrawTargetId;
             return;
         }
 
-        // Draw from the nearest repository by priority, then loose energy
-        const repository = energyRepository.findNearest(creep);
-        if (repository) {
-            if (creep.withdraw(repository, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                creep.moveTo(repository, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 });
-            }
+        // Draw from the closest valid repository using the shared withdraw module
+        const withdrawStatus = withdrawResource(creep, RESOURCE_ENERGY, {
+            customMove: (c, t) => c.moveTo(t, { reusePath: 6, ignoreCreeps: true, maxRooms: 1 })
+        });
+        if (withdrawStatus !== false) {
             return;
         }
 
+        // Fallback to nearby dropped energy
         const drops = get(room, FIND_DROPPED_RESOURCES);
         const nearDrop = drops.find(
             (r) => r.resourceType === RESOURCE_ENERGY && r.amount >= 20 && creep.pos.inRangeTo(r, 4)

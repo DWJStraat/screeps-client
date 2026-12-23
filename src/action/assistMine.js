@@ -1,7 +1,10 @@
 import { get } from '../room/cache';
 
 function getOpenSourceSlots(room) {
-    const cached = Memory.miningSlots && Memory.miningSlots[room.name];
+    if (!Memory.miningSlots) {
+        Memory.miningSlots = {};
+    }
+    const cached = Memory.miningSlots[room.name];
     if (Array.isArray(cached) && cached.length > 0) {
         return cached;
     }
@@ -20,19 +23,27 @@ function getOpenSourceSlots(room) {
                 if (terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
 
                 const structures = room.lookForAt(LOOK_STRUCTURES, x, y);
-                const blocked = structures.some((s) => OBSTACLE_OBJECT_TYPES.includes(s.structureType));
+                const sites = room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y);
+                const blocked =
+                    structures.some((s) => OBSTACLE_OBJECT_TYPES.includes(s.structureType)) ||
+                    sites.some((s) => OBSTACLE_OBJECT_TYPES.includes(s.structureType));
+
                 if (!blocked) {
                     slots.push({ sourceId: source.id, x, y });
                 }
             }
         }
     }
+
+    Memory.miningSlots[room.name] = slots;
     return slots;
 }
 
 function clearAssistState(creep) {
     delete creep.memory.assistMining;
     delete creep.memory.assistMiningSlot;
+    delete creep.memory.assistStuckTicks;
+    delete creep.memory.assistLastPos;
 }
 
 const AssistMining = {
@@ -130,7 +141,6 @@ const AssistMining = {
             }
 
             if (!bestSlot) {
-                // If all sources are empty/taken, release lock so creep can spend whatever energy it already gathered
                 clearAssistState(creep);
                 return false;
             }
@@ -154,9 +164,19 @@ const AssistMining = {
             if (typeof moveFn === 'function') {
                 moveFn(creep, targetPos, 0, '#ffab00');
             } else {
+                const posKey = `${creep.pos.x},${creep.pos.y}`;
+                if (creep.memory.assistLastPos === posKey && creep.fatigue === 0) {
+                    creep.memory.assistStuckTicks = (creep.memory.assistStuckTicks || 0) + 1;
+                } else {
+                    creep.memory.assistStuckTicks = 0;
+                }
+                creep.memory.assistLastPos = posKey;
+
+                const isStuck = (creep.memory.assistStuckTicks || 0) >= 3;
                 creep.moveTo(targetPos, {
                     visualizePathStyle: { stroke: '#ffab00' },
-                    reusePath: 5,
+                    reusePath: isStuck ? 0 : 5,
+                    ignoreCreeps: !isStuck,
                     maxRooms: 1
                 });
             }

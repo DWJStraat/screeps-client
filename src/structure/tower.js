@@ -82,21 +82,15 @@ const tower = {
 
         const repairTargets = room.find(FIND_STRUCTURES, {
             filter: (s) => {
-                if (s.structureType === STRUCTURE_ROAD) {
-                    return false;
-                }
+                // if (s.structureType === STRUCTURE_ROAD) {
+                //     return false;
+                // }
                 if (s.structureType === STRUCTURE_RAMPART || s.structureType === STRUCTURE_WALL) {
                     return s.hits < fortifyCap;
                 }
-                if (
-                    s.structureType === STRUCTURE_TOWER ||
-                    s.structureType === STRUCTURE_STORAGE ||
-                    s.structureType === STRUCTURE_CONTAINER ||
-                    s.structureType === STRUCTURE_SPAWN
-                ) {
+                else {
                     return s.hits < s.hitsMax * 0.85;
                 }
-                return false;
             }
         });
 
